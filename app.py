@@ -102,62 +102,34 @@ if portal == "Publik":
     total = len(df)
     gugur = int(df["Flag_Gugur"].sum())
     lolos = total - gugur
+    c1, c2, c3 = st.columns(3)
 
-   c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown("""
+        <div style="background:#38BDF8;padding:20px;border-radius:15px;color:white;text-align:center;">
+        <h3 style="color:white;">👥 Total Kandidat</h3>
+        <h1 style="color:white;">{}</h1>
+        <p style="color:white;">Data Simulasi</p>
+        </div>
+        """.format(total), unsafe_allow_html=True)
 
-with c1:
-    st.markdown("""
-    <div style="background:linear-gradient(135deg,#38BDF8,#0284C7);
-    padding:22px;border-radius:16px;color:white;text-align:center;">
-    <h3 style="color:white;">👥 Total Kandidat</h3>
-    <h1 style="color:white;">80</h1>
-    <p style="color:white;">Seluruh Data Simulasi</p>
-    </div>
-    """, unsafe_allow_html=True)
+    with c2:
+        st.markdown(f"""
+        <div style="background:#34D399;padding:20px;border-radius:15px;color:white;text-align:center;">
+        <h3 style="color:white;">✅ Lolos Administrasi</h3>
+        <h1 style="color:white;">{lolos}</h1>
+        <p style="color:white;">Memenuhi Syarat</p>
+        </div>
+        """, unsafe_allow_html=True)
 
-with c2:
-    st.markdown(f"""
-    <div style="background:linear-gradient(135deg,#34D399,#059669);
-    padding:22px;border-radius:16px;color:white;text-align:center;">
-    <h3 style="color:white;">✅ Lolos Administrasi</h3>
-    <h1 style="color:white;">{lolos}</h1>
-    <p style="color:white;">Memenuhi Syarat</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-with c3:
-    st.markdown(f"""
-    <div style="background:linear-gradient(135deg,#FCA5A5,#DC2626);
-    padding:22px;border-radius:16px;color:white;text-align:center;">
-    <h3 style="color:white;">❌ Gugur Administratif</h3>
-    <h1 style="color:white;">{gugur}</h1>
-    <p style="color:white;">Tidak Memenuhi Syarat</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.divider()
-    kiri, kanan = st.columns(2)
-
-    with kiri:
-        st.subheader("📌 Status Administrasi")
-        fig, ax = plt.subplots()
-        ax.bar(
-            ["Lolos", "Gugur"],
-            [lolos, gugur],
-            color=["#38BDF8", "#F87171"]
-        )
-        ax.set_ylabel("Jumlah Kandidat")
-        ax.set_facecolor("#F2F9FF")
-        fig.patch.set_facecolor("#F2F9FF")
-        st.pyplot(fig)
-        plt.close(fig)
-
-    with kanan:
-        st.subheader("🏅 Distribusi Kategori Fuzzy")
-        if "Kategori_Fuzzy" in df.columns:
-            kategori = df["Kategori_Fuzzy"].value_counts()
-            st.bar_chart(kategori, color="#38A6E8")
-        else:
-            st.info("Kolom kategori fuzzy belum tersedia.")
+    with c3:
+        st.markdown(f"""
+        <div style="background:#F87171;padding:20px;border-radius:15px;color:white;text-align:center;">
+        <h3 style="color:white;">❌ Gugur Administratif</h3>
+        <h1 style="color:white;">{gugur}</h1>
+        <p style="color:white;">Tidak Memenuhi Syarat</p>
+        </div>
+        """, unsafe_allow_html=True)
 
     st.divider()
     st.subheader("🏆 Peringkat 10 Besar")
