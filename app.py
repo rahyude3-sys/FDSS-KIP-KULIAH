@@ -187,27 +187,44 @@ elif portal == "Pendaftar":
     if nomor:
         hasil = df[df["No_Pendaftaran"].astype(str).str.strip() == nomor.strip()]
 
-        if not hasil.empty:
-            data = hasil.iloc[0]
-            st.success("Data pendaftar ditemukan.")
+                    if not hasil.empty:
+                data = hasil.iloc[0]
 
-            a, b = st.columns(2)
-            a.metric("Status Administrasi", data["Status_Administrasi"])
-            if pd.notna(data.get("Peringkat")):
-                b.metric("Peringkat", int(data["Peringkat"]))
+                st.success("Data pendaftar ditemukan!")
+
+                st.markdown(f"""
+                <div style="background:linear-gradient(135deg,#38BDF8,#0284C7);
+                padding:25px;border-radius:18px;color:white;">
+                    <h2 style="color:white;">🎓 Hasil Seleksi KIP Kuliah</h2>
+                    <h3 style="color:white;">{data['No_Pendaftaran']}</h3>
+                    <p style="color:white;">Status: {data['Status_Administrasi']}</p>
+                </div>
+                """, unsafe_allow_html=True)
+
+                a, b, c = st.columns(3)
+
+                with a:
+                    st.metric(
+                        "🏅 Peringkat",
+                        int(data["Peringkat"]) if pd.notna(data["Peringkat"]) else "-"
+                    )
+
+                with b:
+                    st.metric(
+                        "📊 Indeks Fuzzy",
+                        round(float(data["Indeks_Fuzzy"]), 4)
+                    )
+
+                with c:
+                    st.metric(
+                        "📌 Kategori",
+                        str(data["Kategori_Fuzzy"])
+                    )
+
+                st.info("Data ini merupakan hasil simulasi akademik UAS.")
+
             else:
-                b.metric("Peringkat", "Tidak tersedia")
-
-            if pd.notna(data.get("Indeks_Fuzzy")):
-                st.metric("Indeks Fuzzy", round(float(data["Indeks_Fuzzy"]), 4))
-
-            if "Kategori_Fuzzy" in df.columns:
-                st.info("Kategori: " + str(data["Kategori_Fuzzy"]))
-
-            st.caption("Informasi ini berasal dari dataset simulasi.")
-        else:
-            st.warning("Nomor pendaftaran tidak ditemukan.")
-
+                st.warning("Nomor pendaftaran tidak ditemukan.")
 # ===== PORTAL OPERATOR =====
 elif portal == "Operator":
     st.header("🧑‍💻 Portal Operator")
