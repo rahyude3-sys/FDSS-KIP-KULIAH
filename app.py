@@ -132,6 +132,37 @@ if portal == "Publik":
         """, unsafe_allow_html=True)
 
     st.divider()
+        # ===== GRAFIK DISTRIBUSI KELAYAKAN =====
+    st.divider()
+    st.subheader("📊 Distribusi Kategori Kelayakan FDSS")
+
+    if "Kategori_Fuzzy" in df.columns:
+        kategori = df["Kategori_Fuzzy"].value_counts()
+
+        warna = {
+            "SANGAT LAYAK": "#16A34A",
+            "LAYAK": "#38BDF8",
+            "DIPERTIMBANGKAN": "#FACC15",
+            "KURANG LAYAK": "#F87171"
+        }
+
+        fig, ax = plt.subplots(figsize=(9, 4))
+        ax.bar(
+            kategori.index,
+            kategori.values,
+            color=[warna.get(x, "#60A5FA") for x in kategori.index]
+        )
+
+        ax.set_ylabel("Jumlah Kandidat")
+        ax.tick_params(axis="x", rotation=10)
+
+        for i, nilai in enumerate(kategori.values):
+            ax.text(i, nilai + 0.2, str(nilai), ha="center")
+
+        fig.patch.set_facecolor("#F2F9FF")
+        ax.set_facecolor("#F2F9FF")
+        st.pyplot(fig)
+        plt.close(fig)
     st.subheader("🏆 Peringkat 10 Besar")
 
     if "Peringkat" in df.columns:
