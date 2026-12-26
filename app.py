@@ -81,6 +81,14 @@ if os.path.exists(logo_path):
 st.sidebar.title("MENU UTAMA")
 st.sidebar.markdown("### FDSS KIP KULIAH")
 
+portal = st.sidebar.radio(
+    "Pilih Portal",
+    ["Publik", "Pendaftar", "Operator", "Admin"]
+)
+
+st.sidebar.divider()
+st.sidebar.caption("Universitas Lembah Dempo")
+st.sidebar.caption("UAS Capstone Project")
 # ===== WARNA STATUS =====
 def warna_status(row):
     if row.get("Status_Administrasi") == "GUGUR ADMINISTRATIF":
