@@ -187,7 +187,7 @@ elif portal == "Pendaftar":
     if nomor:
         hasil = df[df["No_Pendaftaran"].astype(str).str.strip() == nomor.strip()]
 
-           elif portal == "Pendaftar":
+elif portal == "Pendaftar":
     st.header("🔎 Portal Pendaftar")
     st.write("Periksa hasil penilaian menggunakan nomor pendaftaran.")
 
