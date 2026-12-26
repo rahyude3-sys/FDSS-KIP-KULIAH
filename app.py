@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import os
 import json
+import matplotlib.pyplot as plt
 
 st.set_page_config(
     page_title="FDSS KIP Kuliah",
@@ -9,64 +10,225 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("Sistem Pendukung Keputusan KIP Kuliah")
-st.caption("Universitas Lembah Dempo | Metode FDSS")
+# ===== TEMA BIRU LANGIT =====
+st.markdown("""
+<style>
+.stApp {
+    background-color: #F2F9FF;
+}
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #8ED8FF, #D9F1FF);
+}
+[data-testid="stSidebar"] * {
+    color: #123B5D !important;
+}
+h1, h2, h3 {
+    color: #145A8D;
+}
+p {
+    color: #35566F;
+}
+div[data-testid="stMetric"] {
+    background: white;
+    border: 1px solid #C5E8FA;
+    padding: 18px;
+    border-radius: 14px;
+    box-shadow: 0 3px 10px #B8DDF0;
+}
+.stButton button {
+    background-color: #39A9E8;
+    color: white;
+    border-radius: 10px;
+    border: none;
+}
+.stButton button:hover {
+    background-color: #1687C7;
+    color: white;
+}
+</style>
+""", unsafe_allow_html=True)
 
+# ===== MEMUAT DATA =====
 folder = os.path.dirname(__file__)
 file_data = os.path.join(folder, "hasil_demo_streamlit.csv")
-
 df = pd.read_csv(file_data)
 
+df["Flag_Gugur"] = (
+    df["Flag_Gugur"].astype(str).str.lower().isin(["true", "1", "yes"])
+)
+
+if "Peringkat" in df.columns:
+    df["Peringkat"] = pd.to_numeric(df["Peringkat"], errors="coerce")
+
+# ===== HEADER =====
+st.title("🎓 Sistem Pendukung Keputusan KIP Kuliah")
+st.markdown(
+    "### Universitas Lembah Dempo"
+)
+st.caption("Dashboard seleksi dan pemeringkatan menggunakan metode Fuzzy Decision Support System (FDSS).")
+
+# ===== SIDEBAR =====
+st.sidebar.title("🎓 MENU UTAMA")
+st.sidebar.markdown("### FDSS KIP KULIAH")
 portal = st.sidebar.radio(
     "Pilih Portal",
     ["Publik", "Pendaftar", "Operator", "Admin"]
 )
+st.sidebar.divider()
+st.sidebar.caption("Universitas Lembah Dempo")
+st.sidebar.caption("UAS Capstone Project")
 
+# ===== WARNA STATUS =====
+def warna_status(row):
+    if row.get("Status_Administrasi") == "GUGUR ADMINISTRATIF":
+        return ["background-color: #FFE1E1; color: #9B2222"] * len(row)
+    return ["background-color: #DDF5E8; color: #176B43"] * len(row)
+
+# ===== PORTAL PUBLIK =====
 if portal == "Publik":
-    st.header("Portal Publik")
-    st.write("Informasi hasil seleksi KIP Kuliah.")
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Total Kandidat", len(df))
-    c2.metric("Lolos Administrasi", int((~df["Flag_Gugur"]).sum()))
-    c3.metric("Gugur Administratif", int(df["Flag_Gugur"].sum()))
-    st.subheader("Daftar Hasil Pemeringkatan")
-    st.dataframe(df, use_container_width=True)
+    st.header("📊 Dashboard Hasil Seleksi")
 
+    total = len(df)
+    gugur = int(df["Flag_Gugur"].sum())
+    lolos = total - gugur
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Total Kandidat", total)
+    c2.metric("Lolos Administrasi", lolos)
+    c3.metric("Gugur Administratif", gugur)
+
+    st.divider()
+    kiri, kanan = st.columns(2)
+
+    with kiri:
+        st.subheader("📌 Status Administrasi")
+        fig, ax = plt.subplots()
+        ax.bar(
+            ["Lolos", "Gugur"],
+            [lolos, gugur],
+            color=["#38BDF8", "#F87171"]
+        )
+        ax.set_ylabel("Jumlah Kandidat")
+        ax.set_facecolor("#F2F9FF")
+        fig.patch.set_facecolor("#F2F9FF")
+        st.pyplot(fig)
+        plt.close(fig)
+
+    with kanan:
+        st.subheader("🏅 Distribusi Kategori Fuzzy")
+        if "Kategori_Fuzzy" in df.columns:
+            kategori = df["Kategori_Fuzzy"].value_counts()
+            st.bar_chart(kategori, color="#38A6E8")
+        else:
+            st.info("Kolom kategori fuzzy belum tersedia.")
+
+    st.divider()
+    st.subheader("🏆 Peringkat 10 Besar")
+
+    if "Peringkat" in df.columns:
+        top10 = df.dropna(subset=["Peringkat"]).sort_values("Peringkat").head(10)
+        kolom = [
+            c for c in [
+                "Peringkat", "No_Pendaftaran",
+                "Indeks_Fuzzy", "Skor_Pakar", "Kategori_Fuzzy"
+            ] if c in df.columns
+        ]
+        st.dataframe(top10[kolom], use_container_width=True, hide_index=True)
+
+    st.caption("Data yang ditampilkan merupakan data simulasi untuk keperluan akademik.")
+
+# ===== PORTAL PENDAFTAR =====
 elif portal == "Pendaftar":
-    st.header("Portal Pendaftar")
-    nomor = st.text_input("Masukkan Nomor Pendaftaran")
+    st.header("🔎 Portal Pendaftar")
+    st.write("Periksa hasil penilaian menggunakan nomor pendaftaran.")
+
+    nomor = st.text_input("Masukkan Nomor Pendaftaran", placeholder="Contoh: KIP2026-0015")
+
     if nomor:
-        hasil = df[df["No_Pendaftaran"].astype(str) == nomor.strip()]
+        hasil = df[df["No_Pendaftaran"].astype(str).str.strip() == nomor.strip()]
+
         if not hasil.empty:
-            st.dataframe(hasil, use_container_width=True)
+            data = hasil.iloc[0]
+            st.success("Data pendaftar ditemukan.")
+
+            a, b = st.columns(2)
+            a.metric("Status Administrasi", data["Status_Administrasi"])
+            if pd.notna(data.get("Peringkat")):
+                b.metric("Peringkat", int(data["Peringkat"]))
+            else:
+                b.metric("Peringkat", "Tidak tersedia")
+
+            if pd.notna(data.get("Indeks_Fuzzy")):
+                st.metric("Indeks Fuzzy", round(float(data["Indeks_Fuzzy"]), 4))
+
+            if "Kategori_Fuzzy" in df.columns:
+                st.info("Kategori: " + str(data["Kategori_Fuzzy"]))
+
+            st.caption("Informasi ini berasal dari dataset simulasi.")
         else:
             st.warning("Nomor pendaftaran tidak ditemukan.")
 
+# ===== PORTAL OPERATOR =====
 elif portal == "Operator":
-    st.header("Portal Operator")
-    st.write("Pemantauan dan penyaringan hasil penilaian.")
-    status = st.selectbox(
+    st.header("🧑‍💻 Portal Operator")
+    st.write("Pemantauan dan penyaringan data kandidat.")
+
+    pilihan = st.selectbox(
         "Filter Status Administrasi",
         ["Semua", "LOLOS ADMINISTRASI", "GUGUR ADMINISTRATIF"]
     )
-    if status == "Semua":
-        tampil = df
+
+    if pilihan == "Semua":
+        tampil = df.copy()
     else:
-        tampil = df[df["Status_Administrasi"] == status]
-    st.dataframe(tampil, use_container_width=True)
+        tampil = df[df["Status_Administrasi"] == pilihan].copy()
+
     st.metric("Jumlah Data Ditampilkan", len(tampil))
 
+    kolom = [
+        c for c in [
+            "No_Pendaftaran", "Status_Administrasi",
+            "Indeks_Fuzzy", "Skor_Pakar",
+            "Kategori_Fuzzy", "Peringkat"
+        ] if c in tampil.columns
+    ]
+
+    st.dataframe(
+        tampil[kolom].style.apply(warna_status, axis=1),
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.download_button(
+        "⬇️ Unduh Data Hasil Filter",
+        data=tampil.to_csv(index=False).encode("utf-8"),
+        file_name="hasil_filter_fdss.csv",
+        mime="text/csv"
+    )
+
+# ===== PORTAL ADMIN =====
 elif portal == "Admin":
-    st.header("Portal Administrator")
-    st.write("Ringkasan pengelolaan sistem.")
-    st.metric("Total Data Kandidat", len(df))
-    st.subheader("Konfigurasi Aturan")
+    st.header("⚙️ Portal Administrator")
+    st.write("Ringkasan data dan konfigurasi sistem.")
+
+    a, b = st.columns(2)
+    a.metric("Total Kandidat", len(df))
+    b.metric("Jumlah Lolos Administrasi", int((~df["Flag_Gugur"]).sum()))
+
+    st.divider()
+    st.subheader("📁 Konfigurasi Aturan FDSS")
+
     file_config = os.path.join(folder, "rules_config.json")
+
     if os.path.exists(file_config):
         with open(file_config, encoding="utf-8") as f:
             config = json.load(f)
         st.json(config)
-    st.subheader("Data Hasil Penilaian")
+    else:
+        st.warning("File konfigurasi tidak ditemukan.")
+
+    st.subheader("📋 Data Hasil Penilaian")
     st.dataframe(df, use_container_width=True)
 
-st.caption("Dataset merupakan data simulasi untuk keperluan UAS.")
+st.divider()
+st.caption("FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS")
