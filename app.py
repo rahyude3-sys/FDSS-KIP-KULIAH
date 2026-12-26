@@ -62,7 +62,7 @@ if "Peringkat" in df.columns:
 
 # ===== HEADER =====
 
-logo_path = os.path.join(folder, "logo_uniled.webp")
+logo_path = os.path.join(folder, "logo_uniled.png")
 
 col_logo, col_judul = st.columns([1, 5])
 
