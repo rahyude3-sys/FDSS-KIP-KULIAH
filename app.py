@@ -61,12 +61,19 @@ if "Peringkat" in df.columns:
     df["Peringkat"] = pd.to_numeric(df["Peringkat"], errors="coerce")
 
 # ===== HEADER =====
-st.title("🎓 Sistem Pendukung Keputusan KIP Kuliah")
-st.markdown(
-    "### Universitas Lembah Dempo"
-)
-st.caption("Dashboard seleksi dan pemeringkatan menggunakan metode Fuzzy Decision Support System (FDSS).")
 
+logo_path = os.path.join(folder, "logo_uniled.webp")
+
+col_logo, col_judul = st.columns([1, 5])
+
+with col_logo:
+    if os.path.exists(logo_path):
+        st.image(logo_path, width=130)
+
+with col_judul:
+    st.title("Sistem Pendukung Keputusan KIP Kuliah")
+    st.markdown("### Universitas Lembah Dempo")
+    
 # ===== SIDEBAR =====
 st.sidebar.title("🎓 MENU UTAMA")
 st.sidebar.markdown("### FDSS KIP KULIAH")
