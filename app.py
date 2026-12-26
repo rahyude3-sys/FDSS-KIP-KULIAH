@@ -187,44 +187,49 @@ elif portal == "Pendaftar":
     if nomor:
         hasil = df[df["No_Pendaftaran"].astype(str).str.strip() == nomor.strip()]
 
-                    if not hasil.empty:
-                data = hasil.iloc[0]
+           elif portal == "Pendaftar":
+    st.header("🔎 Portal Pendaftar")
+    st.write("Periksa hasil penilaian menggunakan nomor pendaftaran.")
 
-                st.success("Data pendaftar ditemukan!")
+    nomor = st.text_input(
+        "Masukkan Nomor Pendaftaran",
+        placeholder="Contoh: KIP2026-0015"
+    )
 
-                st.markdown(f"""
-                <div style="background:linear-gradient(135deg,#38BDF8,#0284C7);
-                padding:25px;border-radius:18px;color:white;">
-                    <h2 style="color:white;">🎓 Hasil Seleksi KIP Kuliah</h2>
-                    <h3 style="color:white;">{data['No_Pendaftaran']}</h3>
-                    <p style="color:white;">Status: {data['Status_Administrasi']}</p>
-                </div>
-                """, unsafe_allow_html=True)
+    if nomor:
+        hasil = df[
+            df["No_Pendaftaran"].astype(str).str.strip() == nomor.strip()
+        ]
 
-                a, b, c = st.columns(3)
+        if not hasil.empty:
+            data = hasil.iloc[0]
+            st.success("Data pendaftar ditemukan!")
 
-                with a:
-                    st.metric(
-                        "🏅 Peringkat",
-                        int(data["Peringkat"]) if pd.notna(data["Peringkat"]) else "-"
-                    )
+            st.markdown(f"""
+            <div style="background:linear-gradient(135deg,#38BDF8,#0284C7);
+            padding:25px;border-radius:18px;color:white;">
+                <h2 style="color:white;">🎓 Hasil Seleksi KIP Kuliah</h2>
+                <h3 style="color:white;">{data['No_Pendaftaran']}</h3>
+                <p style="color:white;">Status: {data['Status_Administrasi']}</p>
+            </div>
+            """, unsafe_allow_html=True)
 
-                with b:
-                    st.metric(
-                        "📊 Indeks Fuzzy",
-                        round(float(data["Indeks_Fuzzy"]), 4)
-                    )
+            a, b, c = st.columns(3)
 
-                with c:
-                    st.metric(
-                        "📌 Kategori",
-                        str(data["Kategori_Fuzzy"])
-                    )
+            with a:
+                peringkat = data["Peringkat"]
+                st.metric("🏅 Peringkat", int(peringkat) if pd.notna(peringkat) else "-")
 
-                st.info("Data ini merupakan hasil simulasi akademik UAS.")
+            with b:
+                st.metric("📊 Indeks Fuzzy", round(float(data["Indeks_Fuzzy"]), 4))
 
-            else:
-                st.warning("Nomor pendaftaran tidak ditemukan.")
+            with c:
+                st.metric("📌 Kategori", str(data["Kategori_Fuzzy"]))
+
+            st.info("Data ini merupakan hasil simulasi akademik UAS.")
+
+        else:
+            st.warning("Nomor pendaftaran tidak ditemukan.")
 # ===== PORTAL OPERATOR =====
 elif portal == "Operator":
     st.header("🧑‍💻 Portal Operator")
