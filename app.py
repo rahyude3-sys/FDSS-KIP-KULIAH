@@ -103,11 +103,37 @@ if portal == "Publik":
     gugur = int(df["Flag_Gugur"].sum())
     lolos = total - gugur
 
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Total Kandidat", total)
-    c2.metric("Lolos Administrasi", lolos)
-    c3.metric("Gugur Administratif", gugur)
+   c1, c2, c3 = st.columns(3)
 
+with c1:
+    st.markdown("""
+    <div style="background:linear-gradient(135deg,#38BDF8,#0284C7);
+    padding:22px;border-radius:16px;color:white;text-align:center;">
+    <h3 style="color:white;">👥 Total Kandidat</h3>
+    <h1 style="color:white;">80</h1>
+    <p style="color:white;">Seluruh Data Simulasi</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+with c2:
+    st.markdown(f"""
+    <div style="background:linear-gradient(135deg,#34D399,#059669);
+    padding:22px;border-radius:16px;color:white;text-align:center;">
+    <h3 style="color:white;">✅ Lolos Administrasi</h3>
+    <h1 style="color:white;">{lolos}</h1>
+    <p style="color:white;">Memenuhi Syarat</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+with c3:
+    st.markdown(f"""
+    <div style="background:linear-gradient(135deg,#FCA5A5,#DC2626);
+    padding:22px;border-radius:16px;color:white;text-align:center;">
+    <h3 style="color:white;">❌ Gugur Administratif</h3>
+    <h1 style="color:white;">{gugur}</h1>
+    <p style="color:white;">Tidak Memenuhi Syarat</p>
+    </div>
+    """, unsafe_allow_html=True)
     st.divider()
     kiri, kanan = st.columns(2)
 
