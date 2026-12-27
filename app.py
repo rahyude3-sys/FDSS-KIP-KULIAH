@@ -52,7 +52,7 @@ div[data-testid="stMetric"] {
 folder = os.path.dirname(__file__)
 file_data = os.path.join(folder, "hasil_demo_streamlit.csv")
 df = pd.read_csv(file_data)
-
+st.write("DAFTAR KOLOM DATA:", df.columns.tolist())
 df["Flag_Gugur"] = (
     df["Flag_Gugur"].astype(str).str.lower().isin(["true", "1", "yes"])
 )
