@@ -2,6 +2,8 @@ import streamlit as st
 import pandas as pd
 import os
 import json
+import sqlite3
+from datetime import datetime
 import matplotlib.pyplot as plt
 
 st.set_page_config(
@@ -88,6 +90,53 @@ div[data-testid="stMetric"] {
 folder = os.path.dirname(__file__)
 file_data = os.path.join(folder, "hasil_demo_streamlit.csv")
 df = pd.read_csv(file_data)
+# ===== DATABASE SQLITE =====
+db_path = os.path.join(folder, "database_fdss.db")
+
+def simpan_audit(aktivitas, pengguna, keterangan):
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO audit_trail (waktu, aktivitas, pengguna, keterangan)
+        VALUES (?, ?, ?, ?)
+    """, (
+        datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        aktivitas,
+        pengguna,
+        keterangan
+    ))
+    conn.commit()
+    conn.close()
+    def siapkan_database():
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS data_kandidat (
+            No_Pendaftaran TEXT PRIMARY KEY,
+            NIK TEXT,
+            Nama_Siswa TEXT,
+            Asal_Sekolah TEXT,
+            Pilihan_Prodi TEXT,
+            Status_Administrasi TEXT,
+            Flag_Gugur INTEGER
+        )
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS audit_trail (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            waktu TEXT,
+            aktivitas TEXT,
+            pengguna TEXT,
+            keterangan TEXT
+        )
+    """)
+
+    conn.commit()
+    conn.close()
+
+siapkan_database()
 
 df["Flag_Gugur"] = (
     df["Flag_Gugur"].astype(str).str.lower().isin(["true", "1", "yes"])
@@ -215,57 +264,54 @@ if portal == "Publik":
 
 # ===== PORTAL PENDAFTAR =====
 elif portal == "Pendaftar":
-    st.header("🔎 Portal Pendaftar")
-    st.write("Periksa hasil penilaian menggunakan nomor pendaftaran.")
+    st.header("📝 Portal Pendaftar")
+    st.write("Formulir pendaftaran mandiri KIP Kuliah.")
 
-    nomor = st.text_input(
-        "Masukkan Nomor Pendaftaran",
-        placeholder="Contoh: KIP2026-0015"
-    )
+    with st.form("form_pendaftaran"):
+        nomor = st.text_input("Nomor Pendaftaran")
+        nik = st.text_input("NIK")
+        nama = st.text_input("Nama Lengkap")
+        sekolah = st.text_input("Asal Sekolah")
+        prodi = st.text_input("Pilihan Program Studi")
 
-    if nomor:
-        hasil = df[
-            df["No_Pendaftaran"].astype(str).str.strip() == nomor.strip()
-        ]
+        kirim = st.form_submit_button("Daftar Sekarang")
 
-        if not hasil.empty:
-            data = hasil.iloc[0]
-            st.success("Data pendaftar ditemukan!")
-
-            
-            st.markdown(f"""
-            <div style="
-                background: linear-gradient(135deg, #E0F2FE, #F0F9FF);
-                padding: 25px;
-                border-radius: 18px;
-                border: 1px solid #BAE6FD;
-                color: #164E63;
-            ">
-                <h2 style="color:#164E63;">🎓 Hasil Seleksi KIP Kuliah</h2>
-                <h3 style="color:#0369A1;">{data['No_Pendaftaran']}</h3>
-                <p style="color:#164E63;">
-                    Status: {data['Status_Administrasi']}
-                </p>
-            </div>
-            """, unsafe_allow_html=True)
-
-            a, b, c = st.columns(3)
-
-            with a:
-                peringkat = data["Peringkat"]
-                st.metric("🏅 Peringkat", int(peringkat) if pd.notna(peringkat) else "-")
-
-            with b:
-                st.metric("📊 Indeks Fuzzy", round(float(data["Indeks_Fuzzy"]), 4))
-
-            with c:
-                st.metric("📌 Kategori", str(data["Kategori_Fuzzy"]))
-
-            st.info("Data ini merupakan hasil simulasi akademik UAS.")
-
+    if kirim:
+        if not all([nomor, nik, nama, sekolah, prodi]):
+            st.warning("Semua kolom wajib diisi.")
         else:
-            st.warning("Nomor pendaftaran tidak ditemukan.")
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
 
+            try:
+                cursor.execute("""
+                    INSERT INTO data_kandidat
+                    (No_Pendaftaran, NIK, Nama_Siswa, Asal_Sekolah,
+                     Pilihan_Prodi, Status_Administrasi, Flag_Gugur)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    nomor.strip(),
+                    nik.strip(),
+                    nama.strip(),
+                    sekolah.strip(),
+                    prodi.strip(),
+                    "MENUNGGU VERIFIKASI",
+                    0
+                ))
+
+                conn.commit()
+                simpan_audit(
+                    "PENDAFTARAN BARU",
+                    nomor.strip(),
+                    "Pendaftar mengirim formulir pendaftaran."
+                )
+                st.success("Pendaftaran berhasil disimpan!")
+
+            except sqlite3.IntegrityError:
+                st.error("Nomor pendaftaran sudah terdaftar.")
+
+            finally:
+                conn.close()
 
 # ===== PORTAL OPERATOR =====
 elif portal == "Operator":
