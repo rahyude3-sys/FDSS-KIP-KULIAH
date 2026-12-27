@@ -1,4 +1,4 @@
-from fdss_engine import evaluasi_dataframe
+from fdss_engine import evaluasi_dataframe, kategori_fuzzy
 import streamlit as st
 import pandas as pd
 import os
@@ -524,6 +524,88 @@ elif portal == "Operator":
         file_name="hasil_filter_fdss.csv",
         mime="text/csv"
     )
+    
+    # ===== WHAT-IF ANALYSIS =====
+    st.divider()
+    st.subheader("🔍 What-If Analysis")
+    st.write("Ubah ambang kategori fuzzy dan lihat perubahan jumlah kandidat.")
+
+    batas_asli = rules_config["fuzzy_membership"]
+
+    ambang_sangat = st.slider(
+        "Ambang Sangat Layak",
+        0.50, 1.00,
+        float(batas_asli["sangat_layak_min"]),
+        0.01
+    )
+
+    ambang_layak = st.slider(
+        "Ambang Layak",
+        0.30, 0.90,
+        float(batas_asli["layak_min"]),
+        0.01
+    )
+
+    ambang_pertimbangan = st.slider(
+        "Ambang Dipertimbangkan",
+        0.10, 0.70,
+        float(batas_asli["dipertimbangkan_min"]),
+        0.01
+    )
+
+    if not (
+        ambang_sangat > ambang_layak > ambang_pertimbangan
+    ):
+        st.warning(
+            "Urutan ambang harus: Sangat Layak > Layak > Dipertimbangkan."
+        )
+    else:
+        cfg_simulasi = json.loads(json.dumps(rules_config))
+
+        cfg_simulasi["fuzzy_membership"] = {
+            "sangat_layak_min": ambang_sangat,
+            "layak_min": ambang_layak,
+            "dipertimbangkan_min": ambang_pertimbangan
+        }
+
+        hasil_simulasi = df.copy()
+
+        hasil_simulasi["Kategori_WhatIf"] = (
+            hasil_simulasi["Indeks_Fuzzy"].apply(
+                lambda nilai: kategori_fuzzy(nilai, cfg_simulasi)
+            )
+        )
+
+        st.caption("Hasil simulasi berdasarkan indeks FDSS yang sudah dihitung.")
+
+        jumlah_layak = hasil_simulasi[
+            hasil_simulasi["Kategori_WhatIf"].isin(
+                ["SANGAT LAYAK", "LAYAK"]
+            )
+        ].shape[0]
+
+        jumlah_pertimbangan = hasil_simulasi[
+            hasil_simulasi["Kategori_WhatIf"] == "DIPERTIMBANGKAN"
+        ].shape[0]
+
+        jumlah_kurang = hasil_simulasi[
+            hasil_simulasi["Kategori_WhatIf"] == "KURANG LAYAK"
+        ].shape[0]
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric("Layak", jumlah_layak)
+        col2.metric("Dipertimbangkan", jumlah_pertimbangan)
+        col3.metric("Kurang Layak", jumlah_kurang)
+
+        st.dataframe(
+            hasil_simulasi[
+                ["No_Pendaftaran", "Indeks_Fuzzy", "Kategori_WhatIf"]
+            ].sort_values("Indeks_Fuzzy", ascending=False),
+            use_container_width=True,
+            hide_index=True
+        )
+
 
 
 # ===== PORTAL ADMIN =====
