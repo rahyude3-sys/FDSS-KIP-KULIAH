@@ -363,8 +363,14 @@ elif portal == "Admin":
     else:
         st.warning("File konfigurasi tidak ditemukan.")
 
-    st.subheader("📋 Data Hasil Penilaian")
-    st.dataframe(df, use_container_width=True)
+   st.subheader("📋 Data Hasil Penilaian")
 
+df_admin = df.sort_values(
+    by="Peringkat",
+    ascending=True,
+    na_position="last"
+)
+
+st.dataframe(df_admin, use_container_width=True)
 st.divider()
 st.caption("FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS")
