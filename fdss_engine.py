@@ -31,11 +31,13 @@ def trapezoidal_mf(x, a, b, c, d):
 def hitung_c1(row, cfg):
     bobot = cfg["bobot_khusus"]
 
-    aktif = str(row["Aktif DTSEN"]).strip().lower() == "aktif"
-    kip = str(row["No. KIP"]).strip() in ["-", "", "Tidak Diketahui"]
-    kks = str(row["No. KKS"]).strip() in ["-", "", "Tidak Diketahui"]
+    aktif = str(row.get("Aktif DTSEN", "")).strip().lower() == "aktif"
 
-    desil_text = str(row["Desil DTSEN"])
+    kip = str(row.get("No. KIP", "")).strip() in ["-", "", "Tidak Diketahui", "nan"]
+    kks = str(row.get("No. KKS", "")).strip() in ["-", "", "Tidak Diketahui", "nan"]
+
+    desil_text = str(row.get("Desil DTSEN", ""))
+
     angka = pd.to_numeric(
         pd.Series([desil_text]).str.extract(r"(\d+)")[0],
         errors="coerce"
