@@ -268,6 +268,66 @@ elif portal == "Operator":
         file_name="hasil_filter_fdss.csv",
         mime="text/csv"
     )
+    
+    # ===== SIMULASI WHAT-IF =====
+    st.divider()
+    st.subheader("⚖️ Simulasi What-If Bobot Penilaian")
+    st.write("Ubah bobot setiap dimensi untuk melihat perubahan peringkat kandidat.")
+
+    if all(c in df.columns for c in ["Indeks_C1", "Indeks_C2", "Indeks_C3", "Indeks_C4"]):
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            w1 = st.slider("Bobot C1 - Administrasi", 0, 100, 25, 5)
+            w2 = st.slider("Bobot C2 - Ekonomi", 0, 100, 25, 5)
+
+        with col2:
+            w3 = st.slider("Bobot C3 - Kondisi Rumah", 0, 100, 25, 5)
+            w4 = st.slider("Bobot C4 - Tanggungan dan Prestasi", 0, 100, 25, 5)
+
+        total_bobot = w1 + w2 + w3 + w4
+
+        if total_bobot == 0:
+            st.warning("Total bobot tidak boleh nol.")
+        else:
+            simulasi = df.copy()
+
+            simulasi["Skor_Simulasi"] = (
+                simulasi["Indeks_C1"] * w1 +
+                simulasi["Indeks_C2"] * w2 +
+                simulasi["Indeks_C3"] * w3 +
+                simulasi["Indeks_C4"] * w4
+            ) / total_bobot
+
+            lolos = simulasi[
+                simulasi["Status_Administrasi"] == "LOLOS ADMINISTRASI"
+            ].copy()
+
+            lolos["Peringkat_Simulasi"] = (
+                lolos["Skor_Simulasi"]
+                .rank(ascending=False, method="min")
+            )
+
+            lolos = lolos.sort_values(
+                ["Skor_Simulasi", "Skor_Pakar"],
+                ascending=[False, False]
+            )
+
+            st.success("Simulasi berhasil dihitung. Data asli tidak berubah.")
+
+            st.dataframe(
+                lolos[[
+                    "No_Pendaftaran",
+                    "Skor_Simulasi",
+                    "Peringkat_Simulasi"
+                ]],
+                use_container_width=True,
+                hide_index=True
+            )
+    else:
+        st.warning("Kolom dimensi penilaian tidak ditemukan.")
+
 
 # ===== PORTAL ADMIN =====
 elif portal == "Admin":
