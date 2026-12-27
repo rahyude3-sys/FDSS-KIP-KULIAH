@@ -107,6 +107,7 @@ def simpan_audit(aktivitas, pengguna, keterangan):
     ))
     conn.commit()
     conn.close()
+    
  def siapkan_database():
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
