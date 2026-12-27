@@ -342,6 +342,7 @@ elif portal == "Operator":
         st.warning("Kolom dimensi penilaian tidak ditemukan.")
 
 
+
 # ===== PORTAL ADMIN =====
 elif portal == "Admin":
     st.header("⚙️ Portal Administrator")
@@ -363,14 +364,16 @@ elif portal == "Admin":
     else:
         st.warning("File konfigurasi tidak ditemukan.")
 
-   st.subheader("📋 Data Hasil Penilaian")
+    st.divider()
+    st.subheader("📋 Data Hasil Penilaian")
 
-df_admin = df.sort_values(
-    by="Peringkat",
-    ascending=True,
-    na_position="last"
-)
+    df_admin = df.sort_values(
+        by="Peringkat",
+        ascending=True,
+        na_position="last"
+    )
 
-st.dataframe(df_admin, use_container_width=True)
+    st.dataframe(df_admin, use_container_width=True)
+
 st.divider()
 st.caption("FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS")
