@@ -136,15 +136,8 @@ def simpan_audit(aktivitas, pengguna, keterangan):
     conn.commit()
     conn.close()
 
+
 siapkan_database()
-
-df["Flag_Gugur"] = (
-    df["Flag_Gugur"].astype(str).str.lower().isin(["true", "1", "yes"])
-)
-
-if "Peringkat" in df.columns:
-    df["Peringkat"] = pd.to_numeric(df["Peringkat"], errors="coerce")
-
 # ===== HEADER =====
 
 logo_path = os.path.join(folder, "logo_uniled.png")
