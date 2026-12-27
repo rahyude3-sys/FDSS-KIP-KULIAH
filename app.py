@@ -53,6 +53,20 @@ folder = os.path.dirname(__file__)
 file_data = os.path.join(folder, "hasil_demo_streamlit.csv")
 df = pd.read_csv(file_data)
 st.write("DAFTAR KOLOM DATA:", df.columns.tolist())
+st.write("CEK NILAI INDEKS:")
+st.write(df[[
+    "No_Pendaftaran",
+    "Indeks_C1",
+    "Indeks_C2",
+    "Indeks_C3",
+    "Indeks_C4"
+]].head(5))
+
+st.write("TIPE DATA:")
+st.write(df[[
+    "Indeks_C1", "Indeks_C2",
+    "Indeks_C3", "Indeks_C4"
+]].dtypes)
 
 df["Flag_Gugur"] = (
     df["Flag_Gugur"].astype(str).str.lower().isin(["true", "1", "yes"])
