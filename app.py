@@ -1,3 +1,4 @@
+from fdss_engine import evaluasi_dataframe
 import streamlit as st
 import pandas as pd
 import os
@@ -12,7 +13,11 @@ st.set_page_config(
     layout="wide"
 )
 
+folder = os.path.dirname(__file__)
 
+config_path = os.path.join(folder, "rules_config.json")
+with open(config_path, "r", encoding="utf-8") as f:
+    rules_config = json.load(f)
 # ===== TEMA BIRU LANGIT =====
 st.markdown("""
 <style>
