@@ -337,10 +337,155 @@ elif portal == "Pendaftar":
             finally:
                 conn.close()
 
+
 # ===== PORTAL OPERATOR =====
 elif portal == "Operator":
     st.header("🧑‍💻 Portal Operator")
-    st.write("Pemantauan dan penyaringan data kandidat.")
+    st.write("Verifikasi berkas lapangan dan pemantauan kandidat.")
+
+    # Menambahkan kolom verifikasi jika belum tersedia
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+
+    kolom_db = [
+        row[1] for row in cursor.execute(
+            "PRAGMA table_info(data_kandidat)"
+        ).fetchall()
+    ]
+
+    kolom_tambahan = {
+        "Status_Verifikasi": "TEXT DEFAULT 'BELUM DIVERIFIKASI'",
+        "Catatan_Verifikasi": "TEXT",
+        "Petugas_Verifikasi": "TEXT",
+        "Waktu_Verifikasi": "TEXT"
+    }
+
+    for nama_kolom, tipe in kolom_tambahan.items():
+        if nama_kolom not in kolom_db:
+            cursor.execute(
+                f"ALTER TABLE data_kandidat ADD COLUMN {nama_kolom} {tipe}"
+            )
+
+    conn.commit()
+
+    df_pendaftar = pd.read_sql_query(
+        "SELECT * FROM data_kandidat ORDER BY No_Pendaftaran",
+        conn
+    )
+    conn.close()
+
+    st.subheader("📋 Verifikasi Berkas Lapangan")
+
+    if not df_pendaftar.empty:
+        nomor_pendaftar = st.selectbox(
+            "Pilih Nomor Pendaftaran",
+            df_pendaftar["No_Pendaftaran"].tolist()
+        )
+
+        kandidat = df_pendaftar[
+            df_pendaftar["No_Pendaftaran"] == nomor_pendaftar
+        ].iloc[0]
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.write("**Nama:**", kandidat["Nama_Siswa"])
+            st.write("**Asal Sekolah:**", kandidat["Asal_Sekolah"])
+
+        with col2:
+            st.write("**Program Studi:**", kandidat["Pilihan_Prodi"])
+            st.write(
+                "**Status Saat Ini:**",
+                kandidat["Status_Verifikasi"]
+            )
+
+        with st.form("form_verifikasi_lapangan"):
+            petugas = st.text_input("Nama Petugas Verifikasi")
+
+            status_verifikasi = st.selectbox(
+                "Hasil Verifikasi Berkas",
+                [
+                    "TERVERIFIKASI",
+                    "PERLU PERBAIKAN",
+                    "TIDAK VALID"
+                ]
+            )
+
+            catatan = st.text_area(
+                "Catatan Hasil Verifikasi"
+            )
+
+            simpan_verifikasi = st.form_submit_button(
+                "Simpan Hasil Verifikasi"
+            )
+
+        if simpan_verifikasi:
+            if not petugas.strip():
+                st.warning("Nama petugas wajib diisi.")
+            else:
+                conn = sqlite3.connect(db_path)
+                cursor = conn.cursor()
+
+                waktu = datetime.now().strftime(
+                    "%Y-%m-%d %H:%M:%S"
+                )
+
+                cursor.execute("""
+                    UPDATE data_kandidat
+                    SET Status_Verifikasi = ?,
+                        Catatan_Verifikasi = ?,
+                        Petugas_Verifikasi = ?,
+                        Waktu_Verifikasi = ?
+                    WHERE No_Pendaftaran = ?
+                """, (
+                    status_verifikasi,
+                    catatan.strip(),
+                    petugas.strip(),
+                    waktu,
+                    nomor_pendaftar
+                ))
+
+                conn.commit()
+                conn.close()
+
+                simpan_audit(
+                    "VERIFIKASI BERKAS",
+                    petugas.strip(),
+                    f"{nomor_pendaftar}: {status_verifikasi}"
+                )
+
+                st.success("Hasil verifikasi berhasil disimpan.")
+                st.rerun()
+
+        st.divider()
+        st.subheader("📑 Riwayat Verifikasi Kandidat")
+
+        conn = sqlite3.connect(db_path)
+        df_verifikasi = pd.read_sql_query("""
+            SELECT
+                No_Pendaftaran,
+                Nama_Siswa,
+                Status_Verifikasi,
+                Catatan_Verifikasi,
+                Petugas_Verifikasi,
+                Waktu_Verifikasi
+            FROM data_kandidat
+            ORDER BY Waktu_Verifikasi DESC
+        """, conn)
+        conn.close()
+
+        st.dataframe(
+            df_verifikasi,
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.info("Belum ada pendaftar yang tersimpan di database.")
+
+    # ===== DATA HASIL PENILAIAN =====
+    st.divider()
+    st.subheader("📊 Data Hasil Penilaian FDSS")
 
     pilihan = st.selectbox(
         "Filter Status Administrasi",
@@ -350,15 +495,20 @@ elif portal == "Operator":
     if pilihan == "Semua":
         tampil = df.copy()
     else:
-        tampil = df[df["Status_Administrasi"] == pilihan].copy()
+        tampil = df[
+            df["Status_Administrasi"] == pilihan
+        ].copy()
 
     st.metric("Jumlah Data Ditampilkan", len(tampil))
 
     kolom = [
         c for c in [
-            "No_Pendaftaran", "Status_Administrasi",
-            "Indeks_Fuzzy", "Skor_Pakar",
-            "Kategori_Fuzzy", "Peringkat"
+            "No_Pendaftaran",
+            "Status_Administrasi",
+            "Indeks_Fuzzy",
+            "Skor_Pakar",
+            "Kategori_Fuzzy",
+            "Peringkat"
         ] if c in tampil.columns
     ]
 
@@ -374,80 +524,6 @@ elif portal == "Operator":
         file_name="hasil_filter_fdss.csv",
         mime="text/csv"
     )
-    
-    # ===== SIMULASI WHAT-IF =====
-    st.divider()
-    st.subheader("⚖️ Simulasi What-If Bobot Penilaian")
-    st.write("Ubah bobot setiap dimensi untuk melihat perubahan peringkat kandidat.")
-
-    if all(c in df.columns for c in ["Indeks_C1", "Indeks_C2", "Indeks_C3", "Indeks_C4"]):
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            w1 = st.slider("Bobot C1 - Administrasi", 0, 100, 25, 5)
-            w2 = st.slider("Bobot C2 - Ekonomi", 0, 100, 25, 5)
-
-        with col2:
-            w3 = st.slider("Bobot C3 - Kondisi Rumah", 0, 100, 25, 5)
-            w4 = st.slider("Bobot C4 - Tanggungan dan Prestasi", 0, 100, 25, 5)
-
-        total_bobot = w1 + w2 + w3 + w4
-
-        if total_bobot == 0:
-            st.warning("Total bobot tidak boleh nol.")
-        else:
-           
-            simulasi = df.copy()
-
-            kolom_indeks = [
-                "Indeks_C1", "Indeks_C2",
-                "Indeks_C3", "Indeks_C4"
-            ]
-
-            for kolom in kolom_indeks:
-                simulasi[kolom] = pd.to_numeric(
-                    simulasi[kolom], errors="coerce"
-                )
-
-            simulasi["Skor_Simulasi"] = (
-                simulasi["Indeks_C1"] * w1 +
-                simulasi["Indeks_C2"] * w2 +
-                simulasi["Indeks_C3"] * w3 +
-                simulasi["Indeks_C4"] * w4
-            ) / total_bobot
-
-            lolos = simulasi[
-                simulasi["Status_Administrasi"] == "LOLOS ADMINISTRASI"
-            ].copy()
-
-            lolos = lolos.dropna(subset=["Skor_Simulasi"])
-
-            lolos["Peringkat_Simulasi"] = (
-                lolos["Skor_Simulasi"]
-                .rank(ascending=False, method="min")
-            )
-
-            lolos = lolos.sort_values(
-                ["Skor_Simulasi", "Skor_Pakar"],
-                ascending=[False, False]
-            )
-
-            st.success("Simulasi berhasil dihitung. Data asli tidak berubah.")
-
-            st.dataframe(
-                lolos[[
-                    "No_Pendaftaran",
-                    "Skor_Simulasi",
-                    "Peringkat_Simulasi"
-                ]],
-                use_container_width=True,
-                hide_index=True
-            )
-    else:
-        st.warning("Kolom dimensi penilaian tidak ditemukan.")
-
-
 
 
 # ===== PORTAL ADMIN =====
