@@ -95,6 +95,7 @@ div[data-testid="stMetric"] {
 folder = os.path.dirname(__file__)
 file_data = os.path.join(folder, "hasil_demo_streamlit.csv")
 df = pd.read_csv(file_data)
+df = evaluasi_dataframe(df, rules_config)
 # ===== DATABASE SQLITE =====
 db_path = os.path.join(folder, "database_fdss.db")
 
