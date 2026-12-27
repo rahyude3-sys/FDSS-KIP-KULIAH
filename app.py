@@ -607,11 +607,66 @@ elif portal == "Operator":
         )
 
 
+    # ===== EXPORT CALON PENERIMA =====
+    st.divider()
+    st.subheader("📤 Export Nominasi Calon Penerima")
+
+    batas_kuota = st.number_input(
+        "Jumlah kuota penerima",
+        min_value=1,
+        value=20,
+        step=1
+    )
+
+    calon = df[
+        (df["Flag_Gugur"] == False)
+    ].sort_values(
+        ["Indeks_Fuzzy", "Skor_Pakar"],
+        ascending=[False, False]
+    ).head(int(batas_kuota)).copy()
+
+    st.write("Daftar nominasi berdasarkan peringkat FDSS:")
+    st.dataframe(calon, use_container_width=True, hide_index=True)
+
+    if st.button("Simpan Nominasi ke Database"):
+        conn = sqlite3.connect(db_path)
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS calon_penerima (
+                No_Pendaftaran TEXT PRIMARY KEY,
+                Indeks_Fuzzy REAL,
+                Skor_Pakar REAL,
+                Kategori_Fuzzy TEXT,
+                Peringkat INTEGER
+            )
+        """)
+
+        calon_simpan = calon[
+            [
+                "No_Pendaftaran",
+                "Indeks_Fuzzy",
+                "Skor_Pakar",
+                "Kategori_Fuzzy",
+                "Peringkat"
+            ]
+        ]
+
+        calon_simpan.to_sql(
+            "calon_penerima",
+            conn,
+            if_exists="replace",
+            index=False
+        )
+
+        conn.close()
+        st.success(
+            f"{len(calon_simpan)} kandidat berhasil disimpan ke tabel calon_penerima."
+        )
 
 # ===== PORTAL ADMIN =====
 elif portal == "Admin":
     st.header("⚙️ Portal Administrator")
-    st.write("Ringkasan data dan konfigurasi sistem.")
+    st.write("Pengelolaan konfigurasi dan data sistem FDSS.")
 
     a, b = st.columns(2)
     a.metric("Total Kandidat", len(df))
@@ -620,18 +675,87 @@ elif portal == "Admin":
         int((~df["Flag_Gugur"].astype(bool)).sum())
     )
 
+    # ===== EDITOR BOBOT PRIORITAS =====
     st.divider()
-    st.subheader("📁 Konfigurasi Aturan FDSS")
+    st.subheader("🛠️ Editor Bobot Prioritas FDSS")
 
     file_config = os.path.join(folder, "rules_config.json")
 
-    if os.path.exists(file_config):
-        with open(file_config, encoding="utf-8") as f:
-            config = json.load(f)
-        st.json(config)
-    else:
-        st.warning("File konfigurasi tidak ditemukan.")
+    with open(file_config, "r", encoding="utf-8") as f:
+        config = json.load(f)
 
+    bobot = config["bobot_prioritas_umum"]
+
+    with st.form("form_editor_bobot"):
+        st.write("Ubah nilai bobot prioritas:")
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            p1 = st.number_input("Bobot P1", 0, 100, int(bobot["P1"]))
+            p2 = st.number_input("Bobot P2", 0, 100, int(bobot["P2"]))
+
+        with col2:
+            p3 = st.number_input("Bobot P3", 0, 100, int(bobot["P3"]))
+            p4 = st.number_input("Bobot P4", 0, 100, int(bobot["P4"]))
+
+        with col3:
+            p5 = st.number_input("Bobot P5", 0, 100, int(bobot["P5"]))
+            p6 = st.number_input("Bobot P6", 0, 100, int(bobot["P6"]))
+
+        simpan_bobot = st.form_submit_button("💾 Simpan Konfigurasi")
+
+    if simpan_bobot:
+        config["bobot_prioritas_umum"] = {
+            "P1": p1,
+            "P2": p2,
+            "P3": p3,
+            "P4": p4,
+            "P5": p5,
+            "P6": p6
+        }
+
+        config["last_updated"] = datetime.now().strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+
+        folder_aman = os.path.join(
+            folder, "05_SISTEM_UPDATE_AMAN"
+        )
+        os.makedirs(folder_aman, exist_ok=True)
+
+        waktu_backup = datetime.now().strftime("%Y%m%d_%H%M%S")
+        file_backup_config = os.path.join(
+            folder_aman,
+            f"rules_config_backup_{waktu_backup}.json"
+        )
+
+        with open(file_config, "r", encoding="utf-8") as sumber:
+            config_lama = json.load(sumber)
+
+        with open(file_backup_config, "w", encoding="utf-8") as tujuan:
+            json.dump(
+                config_lama,
+                tujuan,
+                indent=4,
+                ensure_ascii=False
+            )
+
+        with open(file_config, "w", encoding="utf-8") as f:
+            json.dump(
+                config,
+                f,
+                indent=4,
+                ensure_ascii=False
+            )
+
+        st.success("Konfigurasi berhasil disimpan dan backup otomatis dibuat.")
+        st.rerun()
+
+    st.caption("Konfigurasi aktif saat ini:")
+    st.json(config)
+
+    # ===== DATA HASIL PENILAIAN =====
     st.divider()
     st.subheader("📋 Data Hasil Penilaian")
 
@@ -686,6 +810,92 @@ elif portal == "Admin":
         st.dataframe(df_audit, use_container_width=True)
     else:
         st.info("Belum ada riwayat aktivitas.")
+
+    # ===== PENERBITAN SK =====
+    st.divider()
+    st.subheader("📜 Penerbitan SK Penerima KIP Kuliah")
+
+    kuota_sk = st.number_input(
+        "Jumlah penerima yang ditetapkan",
+        min_value=1,
+        value=20,
+        step=1,
+        key="kuota_sk"
+    )
+
+    kandidat_sk = df[
+        df["Flag_Gugur"].astype(bool) == False
+    ].sort_values(
+        ["Indeks_Fuzzy", "Skor_Pakar"],
+        ascending=[False, False]
+    ).head(int(kuota_sk)).copy()
+
+    st.dataframe(
+        kandidat_sk[
+            [
+                "No_Pendaftaran",
+                "Indeks_Fuzzy",
+                "Kategori_Fuzzy",
+                "Peringkat"
+            ]
+        ],
+        use_container_width=True,
+        hide_index=True
+    )
+
+    nomor_sk = st.text_input("Nomor SK Penetapan")
+
+    if st.button("Terbitkan SK Penerima"):
+        if not nomor_sk.strip():
+            st.warning("Nomor SK wajib diisi.")
+        elif kandidat_sk.empty:
+            st.warning("Tidak ada kandidat untuk ditetapkan.")
+        else:
+            conn = sqlite3.connect(db_path)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS penetapan_final (
+                    No_Pendaftaran TEXT PRIMARY KEY,
+                    Nomor_SK TEXT,
+                    Indeks_Fuzzy REAL,
+                    Kategori_Fuzzy TEXT,
+                    Peringkat INTEGER,
+                    Tanggal_Penetapan TEXT
+                )
+            """)
+
+            conn.execute(
+                "DELETE FROM penetapan_final"
+            )
+
+            kandidat_sk["Nomor_SK"] = nomor_sk.strip()
+            kandidat_sk["Tanggal_Penetapan"] = (
+                datetime.now().strftime("%Y-%m-%d")
+            )
+
+            kandidat_sk[
+                [
+                    "No_Pendaftaran",
+                    "Nomor_SK",
+                    "Indeks_Fuzzy",
+                    "Kategori_Fuzzy",
+                    "Peringkat",
+                    "Tanggal_Penetapan"
+                ]
+            ].to_sql(
+                "penetapan_final",
+                conn,
+                if_exists="append",
+                index=False
+            )
+
+            conn.commit()
+            conn.close()
+
+            st.success(
+                f"SK {nomor_sk} berhasil diterbitkan untuk "
+                f"{len(kandidat_sk)} kandidat."
+            )
 
 # ===== FOOTER =====
 st.divider()
