@@ -486,6 +486,23 @@ if st.button("Buat Backup Database"):
     hasil_backup = backup_database()
     st.success("Backup database berhasil dibuat!")
     st.write("Lokasi:", hasil_backup)
+    # ===== RIWAYAT AKTIVITAS =====
+st.divider()
+st.subheader("📜 Riwayat Aktivitas Sistem")
+
+conn = sqlite3.connect(db_path)
+
+df_audit = pd.read_sql_query(
+    "SELECT waktu, aktivitas, pengguna, keterangan FROM audit_trail ORDER BY id DESC",
+    conn
+)
+
+conn.close()
+
+if not df_audit.empty:
+    st.dataframe(df_audit, use_container_width=True)
+else:
+    st.info("Belum ada riwayat aktivitas.")
 
 st.divider()
 st.caption("FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS")
