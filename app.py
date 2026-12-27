@@ -10,24 +10,57 @@ st.set_page_config(
     layout="wide"
 )
 
+
 # ===== TEMA BIRU LANGIT =====
 st.markdown("""
 <style>
 .stApp {
     background-color: #F2F9FF;
 }
+
+/* SIDEBAR: BIRU LANGIT LEBIH MENYALA */
 [data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #8ED8FF, #D9F1FF);
+    background: linear-gradient(180deg, #38BDF8 0%, #0284C7 55%, #075985 100%);
 }
+
+/* TEKS SIDEBAR */
 [data-testid="stSidebar"] * {
-    color: #123B5D !important;
+    color: #FFFFFF !important;
 }
+
+/* MENU UTAMA */
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3 {
+    color: #FFFFFF !important;
+    font-weight: 800;
+}
+
+/* PILIHAN MENU RADIO */
+[data-testid="stSidebar"] [role="radiogroup"] label {
+    background-color: rgba(255,255,255,0.13);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin-bottom: 7px;
+    transition: 0.2s ease;
+}
+
+/* EFEK HOVER */
+[data-testid="stSidebar"] [role="radiogroup"] label:hover {
+    background-color: #0EA5E9;
+    border-color: #FFFFFF;
+}
+
+/* HALAMAN UTAMA */
 h1, h2, h3 {
     color: #145A8D;
 }
 p {
     color: #35566F;
 }
+
+/* KARTU METRIK */
 div[data-testid="stMetric"] {
     background: white;
     border: 1px solid #C5E8FA;
@@ -35,6 +68,8 @@ div[data-testid="stMetric"] {
     border-radius: 14px;
     box-shadow: 0 3px 10px #B8DDF0;
 }
+
+/* TOMBOL */
 .stButton button {
     background-color: #39A9E8;
     color: white;
@@ -47,6 +82,7 @@ div[data-testid="stMetric"] {
 }
 </style>
 """, unsafe_allow_html=True)
+
 
 # ===== MEMUAT DATA =====
 folder = os.path.dirname(__file__)
