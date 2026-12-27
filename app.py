@@ -196,12 +196,20 @@ elif portal == "Pendaftar":
             data = hasil.iloc[0]
             st.success("Data pendaftar ditemukan!")
 
+            
             st.markdown(f"""
-            <div style="background:linear-gradient(135deg,#38BDF8,#0284C7);
-            padding:25px;border-radius:18px;color:white;">
-                <h2 style="color:white;">🎓 Hasil Seleksi KIP Kuliah</h2>
-                <h3 style="color:white;">{data['No_Pendaftaran']}</h3>
-                <p style="color:white;">Status: {data['Status_Administrasi']}</p>
+            <div style="
+                background: linear-gradient(135deg, #E0F2FE, #F0F9FF);
+                padding: 25px;
+                border-radius: 18px;
+                border: 1px solid #BAE6FD;
+                color: #164E63;
+            ">
+                <h2 style="color:#164E63;">🎓 Hasil Seleksi KIP Kuliah</h2>
+                <h3 style="color:#0369A1;">{data['No_Pendaftaran']}</h3>
+                <p style="color:#164E63;">
+                    Status: {data['Status_Administrasi']}
+                </p>
             </div>
             """, unsafe_allow_html=True)
 
@@ -222,7 +230,6 @@ elif portal == "Pendaftar":
         else:
             st.warning("Nomor pendaftaran tidak ditemukan.")
 
-# ===== PORTAL OPERATOR =====
 
 # ===== PORTAL OPERATOR =====
 elif portal == "Operator":
