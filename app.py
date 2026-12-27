@@ -285,6 +285,34 @@ if portal == "Publik":
         st.dataframe(top10[kolom], use_container_width=True, hide_index=True)
 
     st.caption("Data yang ditampilkan merupakan data simulasi untuk keperluan akademik.")
+        st.divider()
+    st.subheader("🔎 Cek Status Kelulusan")
+
+    nomor = st.text_input("Masukkan Nomor Pendaftaran")
+
+    if nomor:
+        hasil_cari = df[
+            df["No_Pendaftaran"].astype(str).str.strip()
+            == nomor.strip()
+        ]
+
+        if not hasil_cari.empty:
+            data = hasil_cari.iloc[0]
+
+            st.success("Data pendaftaran ditemukan.")
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+                st.write("**Nomor Pendaftaran:**", data["No_Pendaftaran"])
+                st.write("**Status Administrasi:**", data["Status_Administrasi"])
+
+            with col2:
+                st.write("**Kategori Kelayakan:**", data["Kategori_Fuzzy"])
+                st.write("**Peringkat:**", data["Peringkat"])
+
+        else:
+            st.warning("Nomor pendaftaran tidak ditemukan.")
 
 # ===== PORTAL PENDAFTAR =====
 elif portal == "Pendaftar":
