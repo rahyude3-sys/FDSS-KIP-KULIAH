@@ -108,7 +108,7 @@ def simpan_audit(aktivitas, pengguna, keterangan):
     conn.commit()
     conn.close()
     
- def siapkan_database():
+def siapkan_database():
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
 
@@ -139,6 +139,7 @@ def simpan_audit(aktivitas, pengguna, keterangan):
 
 
 siapkan_database()
+
 # ===== HEADER =====
 
 logo_path = os.path.join(folder, "logo_uniled.png")
