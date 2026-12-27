@@ -147,6 +147,27 @@ def siapkan_database():
 
 
 siapkan_database()
+# ===== BACKUP DATABASE =====
+def backup_database():
+    folder_backup = os.path.join(folder, "backup")
+    os.makedirs(folder_backup, exist_ok=True)
+
+    waktu = datetime.now().strftime("%Y%m%d_%H%M%S")
+    file_backup = os.path.join(
+        folder_backup,
+        f"database_backup_{waktu}.db"
+    )
+
+    sumber = sqlite3.connect(db_path)
+    tujuan = sqlite3.connect(file_backup)
+
+    with tujuan:
+        sumber.backup(tujuan)
+
+    tujuan.close()
+    sumber.close()
+
+    return file_backup
 
 # ===== HEADER =====
 
@@ -459,6 +480,12 @@ elif portal == "Admin":
     )
 
     st.dataframe(df_admin, use_container_width=True)
+    st.subheader("Backup Database")
+
+if st.button("Buat Backup Database"):
+    hasil_backup = backup_database()
+    st.success("Backup database berhasil dibuat!")
+    st.write("Lokasi:", hasil_backup)
 
 st.divider()
 st.caption("FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS")
