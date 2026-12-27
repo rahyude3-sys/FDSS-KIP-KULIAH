@@ -306,7 +306,18 @@ elif portal == "Operator":
         if total_bobot == 0:
             st.warning("Total bobot tidak boleh nol.")
         else:
+           
             simulasi = df.copy()
+
+            kolom_indeks = [
+                "Indeks_C1", "Indeks_C2",
+                "Indeks_C3", "Indeks_C4"
+            ]
+
+            for kolom in kolom_indeks:
+                simulasi[kolom] = pd.to_numeric(
+                    simulasi[kolom], errors="coerce"
+                )
 
             simulasi["Skor_Simulasi"] = (
                 simulasi["Indeks_C1"] * w1 +
@@ -318,6 +329,8 @@ elif portal == "Operator":
             lolos = simulasi[
                 simulasi["Status_Administrasi"] == "LOLOS ADMINISTRASI"
             ].copy()
+
+            lolos = lolos.dropna(subset=["Skor_Simulasi"])
 
             lolos["Peringkat_Simulasi"] = (
                 lolos["Skor_Simulasi"]
