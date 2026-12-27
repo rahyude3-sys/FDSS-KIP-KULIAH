@@ -285,7 +285,7 @@ if portal == "Publik":
         st.dataframe(top10[kolom], use_container_width=True, hide_index=True)
 
     st.caption("Data yang ditampilkan merupakan data simulasi untuk keperluan akademik.")
-        st.divider()
+    st.divider()
     st.subheader("🔎 Cek Status Kelulusan")
 
     nomor = st.text_input("Masukkan Nomor Pendaftaran")
