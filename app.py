@@ -96,7 +96,6 @@ folder = os.path.dirname(__file__)
 file_data = os.path.join(folder, "hasil_demo_streamlit.csv")
 df = pd.read_csv(file_data)
 df.columns = df.columns.str.strip()
-st.write("Kolom dataset:", df.columns.tolist())
 
 
 # ===== DATABASE SQLITE =====
