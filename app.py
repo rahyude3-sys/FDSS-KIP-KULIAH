@@ -449,6 +449,7 @@ elif portal == "Operator":
 
 
 
+
 # ===== PORTAL ADMIN =====
 elif portal == "Admin":
     st.header("⚙️ Portal Administrator")
@@ -456,7 +457,10 @@ elif portal == "Admin":
 
     a, b = st.columns(2)
     a.metric("Total Kandidat", len(df))
-    b.metric("Jumlah Lolos Administrasi", int((~df["Flag_Gugur"]).sum()))
+    b.metric(
+        "Jumlah Lolos Administrasi",
+        int((~df["Flag_Gugur"].astype(bool)).sum())
+    )
 
     st.divider()
     st.subheader("📁 Konfigurasi Aturan FDSS")
@@ -480,25 +484,57 @@ elif portal == "Admin":
     )
 
     st.dataframe(df_admin, use_container_width=True)
-    st.subheader("Backup Database")
 
-if st.button("Buat Backup Database"):
-    hasil_backup = backup_database()
-    st.success("Backup database berhasil dibuat!")
-    st.write("Lokasi:", hasil_backup)
+    # ===== BACKUP DATABASE =====
+    st.divider()
     st.subheader("💾 Backup Database")
 
-if st.button("Buat Backup Database"):
-    hasil_backup = backup_database()
-    st.success("Backup database berhasil dibuat!")
+    if st.button("Buat Backup Database"):
+        hasil_backup = backup_database()
+        st.session_state["file_backup"] = hasil_backup
+        st.success("Backup database berhasil dibuat!")
 
-    with open(hasil_backup, "rb") as file:
-        st.download_button(
-            label="⬇️ Download Backup Database",
-            data=file,
-            file_name=os.path.basename(hasil_backup),
-            mime="application/octet-stream"
-        )
+    if st.session_state.get("file_backup") and os.path.exists(
+        st.session_state["file_backup"]
+    ):
+        with open(st.session_state["file_backup"], "rb") as file:
+            st.download_button(
+                label="⬇️ Download Backup Database",
+                data=file.read(),
+                file_name=os.path.basename(
+                    st.session_state["file_backup"]
+                ),
+                mime="application/octet-stream"
+            )
+
+    # ===== RIWAYAT AKTIVITAS =====
+    st.divider()
+    st.subheader("📜 Riwayat Aktivitas Sistem")
+
+    conn = sqlite3.connect(db_path)
+
+    df_audit = pd.read_sql_query(
+        """
+        SELECT waktu, aktivitas, pengguna, keterangan
+        FROM audit_trail
+        ORDER BY id DESC
+        """,
+        conn
+    )
+
+    conn.close()
+
+    if not df_audit.empty:
+        st.dataframe(df_audit, use_container_width=True)
+    else:
+        st.info("Belum ada riwayat aktivitas.")
+
+# ===== FOOTER =====
+st.divider()
+st.caption(
+    "FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS"
+)
+
 
 st.divider()
 st.caption("FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS")
