@@ -182,15 +182,6 @@ elif portal == "Pendaftar":
     st.header("🔎 Portal Pendaftar")
     st.write("Periksa hasil penilaian menggunakan nomor pendaftaran.")
 
-    nomor = st.text_input("Masukkan Nomor Pendaftaran", placeholder="Contoh: KIP2026-0015")
-
-    if nomor:
-        hasil = df[df["No_Pendaftaran"].astype(str).str.strip() == nomor.strip()]
-
-elif portal == "Pendaftar":
-    st.header("🔎 Portal Pendaftar")
-    st.write("Periksa hasil penilaian menggunakan nomor pendaftaran.")
-
     nomor = st.text_input(
         "Masukkan Nomor Pendaftaran",
         placeholder="Contoh: KIP2026-0015"
@@ -230,6 +221,9 @@ elif portal == "Pendaftar":
 
         else:
             st.warning("Nomor pendaftaran tidak ditemukan.")
+
+# ===== PORTAL OPERATOR =====
+
 # ===== PORTAL OPERATOR =====
 elif portal == "Operator":
     st.header("🧑‍💻 Portal Operator")
