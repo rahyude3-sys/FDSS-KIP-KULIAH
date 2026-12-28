@@ -391,3 +391,25 @@ def evaluasi_dataframe(data, cfg):
     )
 
     return hasil
+    def analisis_sensitivitas(data, cfg):
+    import copy
+
+    # Skenario 1: Baseline
+    cfg_baseline = copy.deepcopy(cfg)
+    baseline = evaluasi_dataframe(data.copy(), cfg_baseline)
+
+    # Skenario 2: Afirmasi ekonomi
+    cfg_ekonomi = copy.deepcopy(cfg)
+    cfg_ekonomi["bobot_khusus"]["aktif_dtsen"] *= 1.5
+    cfg_ekonomi["bobot_khusus"]["no_kip"] *= 0.7
+    cfg_ekonomi["bobot_khusus"]["no_kks"] *= 0.7
+    ekonomi = evaluasi_dataframe(data.copy(), cfg_ekonomi)
+
+    # Skenario 3: Afirmasi wilayah terpencil
+    cfg_jarak = copy.deepcopy(cfg)
+    cfg_jarak["bobot_prioritas_umum"] = {
+        k: v * 2 for k, v in cfg_jarak["bobot_prioritas_umum"].items()
+    }
+    jarak = evaluasi_dataframe(data.copy(), cfg_jarak)
+
+    return baseline, ekonomi, jarak
