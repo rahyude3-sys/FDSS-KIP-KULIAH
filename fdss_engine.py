@@ -130,6 +130,22 @@ def hitung_c2(row, cfg=None):
         "Indeks_C2": skor / 100
     }
 
+def nilai_penghasilan(nilai):
+    nilai = str(nilai).lower().strip()
+
+    if "tidak berpenghasilan" in nilai:
+        return 100
+    elif "< rp 1.000.000" in nilai:
+        return 90
+    elif "rp 1.000.000" in nilai and "rp 2.500.000" in nilai:
+        return 70
+    elif "rp 2.500.001" in nilai and "rp 4.000.000" in nilai:
+        return 40
+    elif "> rp 4.000.000" in nilai:
+        return 20
+
+    return 50
+
 
 # =========================================================
 # PENILAIAN C3: KONDISI TEMPAT TINGGAL
