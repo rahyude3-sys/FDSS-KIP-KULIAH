@@ -555,8 +555,8 @@ elif portal == "Pendaftar":
                 except Exception as e:
                     st.warning(f"Profil tersimpan, tetapi penilaian real-time belum dapat dihitung: {e}")
 
-    st.divider()
-    st.subheader("📎 Unggah Dokumen Pendukung")
+                st.divider()
+                st.subheader("📎 Unggah Dokumen Pendukung")
     nomor_dokumen = st.text_input("Nomor Pendaftaran Pemilik Dokumen", key="nomor_dokumen")
     dokumen = st.file_uploader("Unggah dokumen (PDF/JPG/PNG)", type=["pdf", "jpg", "jpeg", "png"])
     if st.button("Simpan Dokumen", key="simpan_dokumen"):
