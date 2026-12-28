@@ -327,7 +327,8 @@ if portal == "Publik":
         </div>
         """, unsafe_allow_html=True)
 
-      st.divider()
+         st.divider()
+
     # ===== GRAFIK DISTRIBUSI KELAYAKAN =====
     st.subheader("📊 Distribusi Kategori Kelayakan FDSS")
 
