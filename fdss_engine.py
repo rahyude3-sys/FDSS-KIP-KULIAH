@@ -429,10 +429,6 @@ def kategori_fuzzy(nilai, cfg=None):
     return "KURANG LAYAK"
 
 
-# =========================================================
-# PROSES PENILAIAN SELURUH DATA
-# =========================================================
-
 
 # =========================================================
 # PROSES PENILAIAN SELURUH DATA
@@ -553,13 +549,13 @@ def ringkasan_sensitivitas(baseline, ekonomi, jarak):
 
     hasil = hasil.dropna()
 
-    rho_ekonomi = hasil["Rank_Baseline"].corr(
-        hasil["Rank_Ekonomi"], method="spearman"
-    )
+    rho_ekonomi = hasil["Rank_Baseline"].rank().corr(
+    hasil["Rank_Ekonomi"].rank(), method="pearson"
+)
 
-    rho_jarak = hasil["Rank_Baseline"].corr(
-        hasil["Rank_Jarak"], method="spearman"
-    )
+rho_jarak = hasil["Rank_Baseline"].rank().corr(
+    hasil["Rank_Jarak"].rank(), method="pearson"
+)
 
     hasil["Perubahan_Ekonomi"] = (
         hasil["Rank_Ekonomi"] - hasil["Rank_Baseline"]
