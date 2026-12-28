@@ -72,7 +72,9 @@ def hitung_c1(row, cfg):
     }
 
 
-
+# =========================================================
+# PENILAIAN C2: 
+# =========================================================
 def hitung_c2(row, cfg=None):
     pekerjaan_ayah = nilai_pekerjaan(row["Pekerjaan Ayah"])
     pekerjaan_ibu = nilai_pekerjaan(row["Pekerjaan Ibu"])
