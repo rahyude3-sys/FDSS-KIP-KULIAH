@@ -96,6 +96,9 @@ folder = os.path.dirname(__file__)
 file_data = os.path.join(folder, "hasil_demo_streamlit.csv")
 df = pd.read_csv(file_data)
 df.columns = df.columns.str.strip()
+file_mentah = os.path.join(folder, "Data_Pendaftar_KIP_Bersih.xlsx")
+df_mentah = pd.read_excel(file_mentah)
+df_mentah.columns = df_mentah.columns.str.strip()
 
 
 # ===== DATABASE SQLITE =====
@@ -692,6 +695,25 @@ elif portal == "Operator":
         )
 
 # ===== PORTAL ADMIN =====
+# ===== BATCH RE-EVALUATION =====
+st.subheader("🔄 Batch Re-Evaluation")
+st.write("Hitung ulang seluruh 80 pendaftar menggunakan aturan FDSS terbaru.")
+
+if st.button("🚀 Jalankan Evaluasi Ulang", key="batch_reevaluation"):
+    try:
+        with open(os.path.join(folder, "rules_config.json"), "r", encoding="utf-8") as f:
+            cfg_batch = json.load(f)
+
+        hasil_baru = evaluasi_dataframe(df_mentah.copy(), cfg_batch)
+
+        hasil_baru.to_csv(file_data, index=False)
+        df = hasil_baru
+
+        st.success(f"Evaluasi ulang berhasil! {len(hasil_baru)} data telah dihitung ulang.")
+        st.dataframe(hasil_baru, use_container_width=True)
+
+    except Exception as e:
+        st.error(f"Evaluasi ulang gagal: {e}")
 elif portal == "Admin":
     st.header("⚙️ Portal Administrator")
     st.write("Pengelolaan konfigurasi dan data sistem FDSS.")
