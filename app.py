@@ -324,6 +324,17 @@ if "Jarak Pusat Kota (KM)" not in df.columns and "No_Pendaftaran" in df.columns:
 
 df = normalisasi_flag(df)
 
+st.subheader("📊 Audit Pembersihan Data")
+
+col1, col2 = st.columns(2)
+
+with col1:
+    st.metric("NaN Sebelum Cleaning", jumlah_nan_awal)
+
+with col2:
+    st.metric("NaN Sesudah Cleaning", jumlah_nan_akhir)
+
+
 # =====================================================
 # HEADER DAN SIDEBAR ASLI
 # =====================================================
