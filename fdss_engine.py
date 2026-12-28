@@ -387,52 +387,58 @@ def nilai_jarak_pusat_kota(jarak, cfg=None):
     return 10.0
 
 
+
 def tentukan_prioritas_jarak(row, cfg):
-    prioritas = str(
-        row.get("Prioritas Jarak", "")
-    ).strip().upper()
-
-    if prioritas in SKOR_JARAK:
-        return prioritas
-
     jarak = pd.to_numeric(
         row.get("Jarak Pusat Kota (KM)", np.nan),
         errors="coerce"
     )
 
-    if pd.isna(jarak):
-        return None
+    # Jika angka jarak tersedia, hitung prioritas dari jarak terbaru
+    if pd.notna(jarak):
+        aturan_jarak = (
+            (cfg or {})
+            .get("kriteria_15_jarak_km", {})
+            .get("aturan", [])
+        )
 
-    aturan_jarak = (
-        (cfg or {})
-        .get("kriteria_15_jarak_km", {})
-        .get("aturan", [])
-    )
+        for aturan in aturan_jarak:
+            kondisi = str(
+                aturan.get("kondisi", "")
+            ).strip()
+            prioritas = aturan.get("prioritas")
 
-    for aturan in aturan_jarak:
-        kondisi = str(aturan.get("kondisi", "")).strip()
-        prioritas = aturan.get("prioritas")
-
-        if kondisi.startswith(">"):
-            batas = _angka(kondisi[1:])
-            if batas is not None and jarak > batas:
-                return prioritas
-
-        elif kondisi.startswith("<"):
-            batas = _angka(kondisi[1:])
-            if batas is not None and jarak < batas:
-                return prioritas
-
-        elif "-" in kondisi:
-            angka_batas = re.findall(r"\d+(?:\.\d+)?", kondisi)
-
-            if len(angka_batas) == 2:
-                bawah, atas = map(float, angka_batas)
-
-                if bawah <= jarak <= atas:
+            if kondisi.startswith(">"):
+                batas = _angka(kondisi[1:])
+                if pd.notna(batas) and jarak > batas:
                     return prioritas
 
+            elif kondisi.startswith("<"):
+                batas = _angka(kondisi[1:])
+                if pd.notna(batas) and jarak < batas:
+                    return prioritas
+
+            elif "-" in kondisi:
+                angka_batas = re.findall(
+                    r"\d+(?:\.\d+)?", kondisi
+                )
+
+                if len(angka_batas) == 2:
+                    bawah, atas = map(float, angka_batas)
+
+                    if bawah <= jarak <= atas:
+                        return prioritas
+
+    # Jika angka jarak tidak tersedia, gunakan prioritas tersimpan
+    prioritas_lama = str(
+        row.get("Prioritas Jarak", "")
+    ).strip().upper()
+
+    if prioritas_lama in SKOR_JARAK:
+        return prioritas_lama
+
     return None
+
 
 
 def hitung_c4(row, cfg=None):
