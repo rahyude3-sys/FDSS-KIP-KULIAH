@@ -1,3 +1,13 @@
+import os
+import json
+import sqlite3
+import shutil
+from datetime import datetime
+
+import streamlit as st
+import pandas as pd
+import matplotlib.pyplot as plt
+
 from fdss_engine import (
     evaluasi_dataframe,
     analisis_sensitivitas,
@@ -5,13 +15,10 @@ from fdss_engine import (
     evaluasi_saw,
     kategori_fuzzy
 )
-import streamlit as st
-import pandas as pd
-import os
-import json
-import sqlite3
-from datetime import datetime
-import matplotlib.pyplot as plt
+
+# =========================================================
+# 1. KONFIGURASI APLIKASI
+# =========================================================
 
 st.set_page_config(
     page_title="FDSS KIP Kuliah",
@@ -19,206 +26,67 @@ st.set_page_config(
     layout="wide"
 )
 
-folder = os.path.dirname(__file__)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "database_fdss.db")
+CONFIG_PATH = os.path.join(BASE_DIR, "rules_config.json")
+FILE_HASIL = os.path.join(BASE_DIR, "hasil_demo_streamlit.csv")
+FILE_MENTAH = os.path.join(BASE_DIR, "Data_Pendaftar_KIP_Bersih.xlsx")
 
-config_path = os.path.join(folder, "rules_config.json")
-with open(config_path, "r", encoding="utf-8") as f:
-    rules_config = json.load(f)
-    
-# ===== TEMA BIRU LANGIT =====
-st.markdown("""
-<style>
-.stApp {
-    background-color: #F2F9FF;
-}
+FOLDER_BACKUP = os.path.join(BASE_DIR, "05_SISTEM_UPDATE_AMAN")
+FOLDER_DOKUMEN = os.path.join(FOLDER_BACKUP, "dokumen_kandidat")
 
-/* SIDEBAR: BIRU LANGIT LEBIH MENYALA */
-[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #38BDF8 0%, #0284C7 55%, #075985 100%);
-}
-
-/* TEKS SIDEBAR */
-[data-testid="stSidebar"] * {
-    color: #FFFFFF !important;
-}
-
-/* MENU UTAMA */
-[data-testid="stSidebar"] h1,
-[data-testid="stSidebar"] h2,
-[data-testid="stSidebar"] h3 {
-    color: #FFFFFF !important;
-    font-weight: 800;
-}
-
-/* PILIHAN MENU RADIO */
-[data-testid="stSidebar"] [role="radiogroup"] label {
-    background-color: rgba(255,255,255,0.13);
-    border: 1px solid rgba(255,255,255,0.25);
-    border-radius: 10px;
-    padding: 9px 12px;
-    margin-bottom: 7px;
-    transition: 0.2s ease;
-}
-
-/* EFEK HOVER */
-[data-testid="stSidebar"] [role="radiogroup"] label:hover {
-    background-color: #0EA5E9;
-    border-color: #FFFFFF;
-}
-
-/* HALAMAN UTAMA */
-h1, h2, h3 {
-    color: #145A8D;
-}
-p {
-    color: #35566F;
-}
-
-/* KARTU METRIK */
-div[data-testid="stMetric"] {
-    background: white;
-    border: 1px solid #C5E8FA;
-    padding: 18px;
-    border-radius: 14px;
-    box-shadow: 0 3px 10px #B8DDF0;
-}
-
-/* TOMBOL */
-.stButton button {
-    background-color: #39A9E8;
-    color: white;
-    border-radius: 10px;
-    border: none;
-}
-.stButton button:hover {
-    background-color: #1687C7;
-    color: white;
-}
-</style>
-""", unsafe_allow_html=True)
+os.makedirs(FOLDER_BACKUP, exist_ok=True)
+os.makedirs(FOLDER_DOKUMEN, exist_ok=True)
 
 
-
-# ===== MEMUAT DATA =====
-folder = os.path.dirname(__file__)
-
-file_data = os.path.join(folder, "hasil_demo_streamlit.csv")
-df = pd.read_csv(file_data)
-df.columns = df.columns.str.strip()
-
-file_mentah = os.path.join(folder, "Data_Pendaftar_KIP_Bersih.xlsx")
-df_mentah = pd.read_excel(file_mentah)
-df_mentah.columns = df_mentah.columns.str.strip()
+def waktu_sekarang():
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-# ===== PROFILING DAN CLEANING DATA =====
-def cleaning_data(data):
-    data = data.copy()
-    data.columns = data.columns.str.strip()
-
-    kolom_kategori = [
-        "Aktif DTSEN",
-        "Desil DTSEN",
-        "Pekerjaan Ayah",
-        "Pekerjaan Ibu",
-        "Kepemilikan Rumah",
-        "Sumber Listrik",
-        "Sumber Air",
-        "MCK",
-        "Prestasi Siswa"
-    ]
-
-    for kolom in data.select_dtypes(include=["object"]).columns:
-        data[kolom] = (
-            data[kolom]
-            .fillna("Tidak Diketahui")
-            .astype(str)
-            .str.strip()
-            .str.replace(r"\s+", " ", regex=True)
-        )
-        data[kolom] = data[kolom].replace(
-            "", "Tidak Diketahui"
-        )
-
-    for kolom in kolom_kategori:
-        if kolom in data.columns:
-            data[kolom] = data[kolom].str.lower()
-
-    return data
+def koneksi_db():
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    return conn
 
 
-# Hitung nilai kosong sebelum cleaning
-jumlah_nan_awal = int(df_mentah.isna().sum().sum())
-
-# Jalankan cleaning
-df_mentah = cleaning_data(df_mentah)
-
-# Hitung nilai kosong setelah cleaning
-jumlah_nan_akhir = int(df_mentah.isna().sum().sum())
-
-# Tampilkan hasil profiling
-st.write("### Profiling Data")
-col1, col2 = st.columns(2)
-
-with col1:
-    st.metric("Data Kosong Sebelum Cleaning", jumlah_nan_awal)
-
-with col2:
-    st.metric("Data Kosong Setelah Cleaning", jumlah_nan_akhir)
-
-
-# ===== MENAMBAHKAN KRITERIA JARAK =====
-if "Jarak Pusat Kota (KM)" not in df_mentah.columns:
-    df_mentah["Jarak Pusat Kota (KM)"] = (
-        pd.Series(range(len(df_mentah))) % 60
-    ) + 1
-    
-# ===== ANALISIS SENSITIVITAS =====
-hasil_baseline, hasil_ekonomi, hasil_jarak = analisis_sensitivitas(
-    df_mentah, rules_config
-)
-
-perbandingan_sensitivitas, ringkasan_spearman = ringkasan_sensitivitas(
-    hasil_baseline, hasil_ekonomi, hasil_jarak
-)
-# ===== PERBANDINGAN FDSS DAN SAW =====
-hasil_saw = evaluasi_saw(hasil_baseline)
-# ===== DATABASE SQLITE =====
-db_path = os.path.join(folder, "database_fdss.db")
-
-def simpan_audit(aktivitas, pengguna, keterangan):
-    conn = sqlite3.connect(db_path)
-    cursor = conn.cursor()
-    cursor.execute("""
-        INSERT INTO audit_trail (waktu, aktivitas, pengguna, keterangan)
-        VALUES (?, ?, ?, ?)
-    """, (
-        datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        aktivitas,
-        pengguna,
-        keterangan
-    ))
-    conn.commit()
-    conn.close()
-    
 def siapkan_database():
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA journal_mode=WAL;")
-    cursor = conn.cursor()
+    conn = koneksi_db()
+    cur = conn.cursor()
 
-    cursor.execute("""
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS data_kandidat (
             No_Pendaftaran TEXT PRIMARY KEY,
             NIK TEXT,
             Nama_Siswa TEXT,
             Asal_Sekolah TEXT,
-            Pilihan_Prodi TEXT,
-            Status_Administrasi TEXT,
-            Flag_Gugur INTEGER
+            Pilihan_Prodi_1 TEXT,
+            Aktif_DTSEN TEXT,
+            Desil_DTSEN TEXT,
+            No_KIP TEXT,
+            No_KKS TEXT,
+            Pekerjaan_Ayah TEXT,
+            Pekerjaan_Ibu TEXT,
+            Penghasilan_Ayah TEXT,
+            Penghasilan_Ibu TEXT,
+            Kepemilikan_Rumah TEXT,
+            Sumber_Listrik TEXT,
+            Luas_Tanah TEXT,
+            Luas_Bangunan TEXT,
+            Sumber_Air TEXT,
+            MCK TEXT,
+            Jumlah_Tanggungan TEXT,
+            Prestasi_Siswa TEXT,
+            Jarak_Pusat_Kota_KM TEXT,
+            Status_Verifikasi TEXT DEFAULT 'BELUM DIVERIFIKASI',
+            Catatan_Verifikasi TEXT,
+            Petugas_Verifikasi TEXT,
+            Waktu_Verifikasi TEXT,
+            Waktu_Pendaftaran TEXT
         )
     """)
 
-    cursor.execute("""
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS audit_trail (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             waktu TEXT,
@@ -227,36 +95,60 @@ def siapkan_database():
             keterangan TEXT
         )
     """)
-        # Menambahkan kolom profil ekonomi dan tempat tinggal
-    kolom_profil = {
-        "Aktif_DTSEN": "TEXT",
-        "Desil_DTSEN": "TEXT",
-        "No_KIP": "TEXT",
-        "No_KKS": "TEXT",
-        "Pekerjaan_Ayah": "TEXT",
-        "Pekerjaan_Ibu": "TEXT",
-        "Penghasilan_Ayah": "TEXT",
-        "Penghasilan_Ibu": "TEXT",
-        "Kepemilikan_Rumah": "TEXT",
-        "Sumber_Listrik": "TEXT",
-        "Luas_Tanah": "TEXT",
-        "Luas_Bangunan": "TEXT",
-        "Sumber_Air": "TEXT",
-        "MCK": "TEXT",
-        "Jumlah_Tanggungan": "TEXT",
-        "Prestasi_Siswa": "TEXT",
-        "Jarak_Pusat_Kota_KM": "REAL"
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS hasil_evaluasi_fdss (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            No_Pendaftaran TEXT,
+            waktu_evaluasi TEXT,
+            Indeks_Fuzzy REAL,
+            Skor_Pakar REAL,
+            Kategori_Fuzzy TEXT,
+            Peringkat INTEGER,
+            Status_Administrasi TEXT,
+            sumber_evaluasi TEXT
+        )
+    """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS calon_penerima (
+            No_Pendaftaran TEXT PRIMARY KEY,
+            Nama_Siswa TEXT,
+            Indeks_Fuzzy REAL,
+            Kategori_Fuzzy TEXT,
+            Peringkat INTEGER,
+            waktu_penetapan TEXT
+        )
+    """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS penetapan_final (
+            No_Pendaftaran TEXT PRIMARY KEY,
+            Nama_Siswa TEXT,
+            Indeks_Fuzzy REAL,
+            Kategori_Fuzzy TEXT,
+            Peringkat INTEGER,
+            Nomor_SK TEXT,
+            Tanggal_SK TEXT,
+            waktu_penetapan TEXT
+        )
+    """)
+
+    # Menambahkan kolom jika database lama belum memilikinya.
+    kolom_baru = {
+        "Status_Verifikasi": "TEXT DEFAULT 'BELUM DIVERIFIKASI'",
+        "Catatan_Verifikasi": "TEXT",
+        "Petugas_Verifikasi": "TEXT",
+        "Waktu_Verifikasi": "TEXT",
+        "Waktu_Pendaftaran": "TEXT"
     }
 
-    kolom_ada = [
-        row[1] for row in cursor.execute(
-            "PRAGMA table_info(data_kandidat)"
-        ).fetchall()
-    ]
+    cur.execute("PRAGMA table_info(data_kandidat)")
+    kolom_lama = [row[1] for row in cur.fetchall()]
 
-    for nama_kolom, tipe in kolom_profil.items():
-        if nama_kolom not in kolom_ada:
-            cursor.execute(
+    for nama_kolom, tipe in kolom_baru.items():
+        if nama_kolom not in kolom_lama:
+            cur.execute(
                 f"ALTER TABLE data_kandidat ADD COLUMN {nama_kolom} {tipe}"
             )
 
@@ -264,1111 +156,1536 @@ def siapkan_database():
     conn.close()
 
 
-siapkan_database()
-# ===== BACKUP DATABASE =====
-def backup_database():
-    folder_backup = os.path.join(folder, "backup")
-    os.makedirs(folder_backup, exist_ok=True)
+def simpan_audit(aktivitas, pengguna="Sistem", keterangan=""):
+    conn = koneksi_db()
+    conn.execute("""
+        INSERT INTO audit_trail (waktu, aktivitas, pengguna, keterangan)
+        VALUES (?, ?, ?, ?)
+    """, (waktu_sekarang(), aktivitas, pengguna, str(keterangan)))
+    conn.commit()
+    conn.close()
 
-    waktu = datetime.now().strftime("%Y%m%d_%H%M%S")
-    file_backup = os.path.join(
-        folder_backup,
-        f"database_backup_{waktu}.db"
+
+def backup_database():
+    if os.path.exists(DB_PATH):
+        nama = "database_fdss_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".db"
+        tujuan = os.path.join(FOLDER_BACKUP, nama)
+        shutil.copy2(DB_PATH, tujuan)
+        return tujuan
+    return None
+
+
+def backup_file_config():
+    if os.path.exists(CONFIG_PATH):
+        nama = "rules_config_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".json"
+        tujuan = os.path.join(FOLDER_BACKUP, nama)
+        shutil.copy2(CONFIG_PATH, tujuan)
+        return tujuan
+    return None
+
+
+siapkan_database()
+
+
+# =========================================================
+# 2. MEMUAT KONFIGURASI DAN DATA
+# =========================================================
+
+with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+    rules_config = json.load(f)
+
+df = pd.read_csv(FILE_HASIL)
+df.columns = df.columns.astype(str).str.strip()
+
+df_mentah = pd.read_excel(FILE_MENTAH)
+df_mentah.columns = df_mentah.columns.astype(str).str.strip()
+
+
+# =========================================================
+# 3. PEMBERSIHAN DATA
+# =========================================================
+
+def bersihkan_data(data):
+    hasil = data.copy()
+    jumlah_kosong_awal = int(hasil.isna().sum().sum())
+
+    for kolom in hasil.columns:
+        if hasil[kolom].dtype == "object":
+            hasil[kolom] = (
+                hasil[kolom]
+                .fillna("Tidak Diketahui")
+                .astype(str)
+                .str.strip()
+            )
+            hasil[kolom] = hasil[kolom].replace(
+                ["", "nan", "None", "NaN"],
+                "Tidak Diketahui"
+            )
+
+    jumlah_kosong_akhir = int(hasil.isna().sum().sum())
+
+    return hasil, jumlah_kosong_awal, jumlah_kosong_akhir
+
+
+df_mentah, nan_awal, nan_akhir = bersihkan_data(df_mentah)
+
+# Menambahkan jarak apabila belum tersedia.
+# Nilai jarak ini merupakan data simulasi untuk kebutuhan UAS.
+if "Jarak_Pusat_Kota_KM" not in df_mentah.columns:
+    if "Jarak Pusat Kota (KM)" in df_mentah.columns:
+        df_mentah["Jarak_Pusat_Kota_KM"] = df_mentah["Jarak Pusat Kota (KM)"]
+    else:
+        df_mentah["Jarak_Pusat_Kota_KM"] = [
+            (i % 60) + 1 for i in range(len(df_mentah))
+        ]
+
+if "Jarak Pusat Kota (KM)" not in df_mentah.columns:
+    df_mentah["Jarak Pusat Kota (KM)"] = df_mentah["Jarak_Pusat_Kota_KM"]
+
+
+# =========================================================
+# 4. FUNGSI PENDUKUNG
+# =========================================================
+
+def evaluasi_aman(data):
+    """Menjalankan evaluasi FDSS dan mengembalikan hasil."""
+    try:
+        hasil = evaluasi_dataframe(data.copy(), rules_config)
+        return hasil
+    except Exception as e:
+        st.error(f"Evaluasi FDSS gagal: {e}")
+        return pd.DataFrame()
+
+
+def simpan_riwayat_evaluasi(hasil, sumber="Batch Re-Evaluation"):
+    if hasil is None or hasil.empty:
+        return
+
+    kolom_wajib = [
+        "No_Pendaftaran",
+        "Indeks_Fuzzy",
+        "Skor_Pakar",
+        "Kategori_Fuzzy",
+        "Peringkat",
+        "Status_Administrasi"
+    ]
+
+    data = hasil.copy()
+
+    for kolom in kolom_wajib:
+        if kolom not in data.columns:
+            data[kolom] = None
+
+    conn = koneksi_db()
+    cur = conn.cursor()
+
+    for _, row in data.iterrows():
+        cur.execute("""
+            INSERT INTO hasil_evaluasi_fdss (
+                No_Pendaftaran, waktu_evaluasi, Indeks_Fuzzy,
+                Skor_Pakar, Kategori_Fuzzy, Peringkat,
+                Status_Administrasi, sumber_evaluasi
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            str(row["No_Pendaftaran"]),
+            waktu_sekarang(),
+            row["Indeks_Fuzzy"],
+            row["Skor_Pakar"],
+            str(row["Kategori_Fuzzy"]),
+            row["Peringkat"],
+            str(row["Status_Administrasi"]),
+            sumber
+        ))
+
+    conn.commit()
+    conn.close()
+
+
+def baca_data_kandidat():
+    conn = koneksi_db()
+    hasil = pd.read_sql_query("SELECT * FROM data_kandidat", conn)
+    conn.close()
+    return hasil
+
+
+def gabungkan_profil_database(data):
+    """Memasukkan perubahan profil dari SQLite ke data evaluasi."""
+    hasil = data.copy()
+    profil = baca_data_kandidat()
+
+    if profil.empty or "No_Pendaftaran" not in hasil.columns:
+        return hasil
+
+    kolom_pemetaan = {
+        "Aktif_DTSEN": ["Aktif DTSEN", "Aktif_DTSEN"],
+        "Desil_DTSEN": ["Desil DTSEN", "Desil_DTSEN"],
+        "No_KIP": ["No. KIP", "No_KIP"],
+        "No_KKS": ["No. KKS", "No_KKS"],
+        "Pekerjaan_Ayah": ["Pekerjaan Ayah", "Pekerjaan_Ayah"],
+        "Pekerjaan_Ibu": ["Pekerjaan Ibu", "Pekerjaan_Ibu"],
+        "Penghasilan_Ayah": ["Penghasilan Ayah", "Penghasilan_Ayah"],
+        "Penghasilan_Ibu": ["Penghasilan Ibu", "Penghasilan_Ibu"],
+        "Kepemilikan_Rumah": ["Kepemilikan Rumah", "Kepemilikan_Rumah"],
+        "Sumber_Listrik": ["Sumber Listrik", "Sumber_Listrik"],
+        "Luas_Tanah": ["Luas Tanah", "Luas_Tanah"],
+        "Luas_Bangunan": ["Luas Bangunan", "Luas_Bangunan"],
+        "Sumber_Air": ["Sumber Air", "Sumber_Air"],
+        "MCK": ["MCK"],
+        "Jumlah_Tanggungan": ["Jumlah Tanggungan", "Jumlah_Tanggungan"],
+        "Prestasi_Siswa": ["Prestasi Siswa", "Prestasi_Siswa"],
+        "Jarak_Pusat_Kota_KM": [
+            "Jarak Pusat Kota (KM)",
+            "Jarak_Pusat_Kota_KM"
+        ]
+    }
+
+    profil = profil.drop_duplicates("No_Pendaftaran", keep="last")
+    hasil = hasil.merge(
+        profil,
+        on="No_Pendaftaran",
+        how="left",
+        suffixes=("", "_db")
     )
 
-    sumber = sqlite3.connect(db_path)
-    tujuan = sqlite3.connect(file_backup)
+    for sumber, tujuan_list in kolom_pemetaan.items():
+        kolom_db = sumber + "_db"
 
-    with tujuan:
-        sumber.backup(tujuan)
+        if kolom_db not in hasil.columns:
+            continue
 
-    tujuan.close()
-    sumber.close()
+        for tujuan in tujuan_list:
+            if tujuan in hasil.columns:
+                hasil[tujuan] = hasil[kolom_db].where(
+                    hasil[kolom_db].notna()
+                    & (hasil[kolom_db].astype(str).str.strip() != ""),
+                    hasil[tujuan]
+                )
+            else:
+                hasil[tujuan] = hasil[kolom_db]
 
-    return file_backup
+        hasil.drop(columns=[kolom_db], inplace=True)
 
-# ===== HEADER =====
+    # Membersihkan kolom sisa dari proses merge.
+    hasil = hasil.loc[:, ~hasil.columns.duplicated()]
+    return hasil
 
-logo_path = os.path.join(folder, "logo_uniled.png")
 
-col_logo, col_judul = st.columns([1, 5])
+def ambil_nilai(row, nama_kolom, default="Tidak Diketahui"):
+    if nama_kolom in row.index:
+        nilai = row[nama_kolom]
+        if pd.notna(nilai) and str(nilai).strip():
+            return str(nilai).strip()
+    return default
 
-with col_logo:
-    if os.path.exists(logo_path):
-        st.image(logo_path, width=130)
 
-with col_judul:
-    st.title("Sistem Pendukung Keputusan KIP Kuliah")
-    st.markdown("### Universitas Lembah Dempo")
-    
-# ===== SIDEBAR =====
-if os.path.exists(logo_path):
-    st.sidebar.image(logo_path, width=150)
+def simpan_profil(row):
+    kolom = [
+        "No_Pendaftaran", "NIK", "Nama_Siswa", "Asal_Sekolah",
+        "Pilihan_Prodi_1", "Aktif_DTSEN", "Desil_DTSEN",
+        "No_KIP", "No_KKS", "Pekerjaan_Ayah", "Pekerjaan_Ibu",
+        "Penghasilan_Ayah", "Penghasilan_Ibu", "Kepemilikan_Rumah",
+        "Sumber_Listrik", "Luas_Tanah", "Luas_Bangunan",
+        "Sumber_Air", "MCK", "Jumlah_Tanggungan", "Prestasi_Siswa",
+        "Jarak_Pusat_Kota_KM"
+    ]
 
-st.sidebar.title("MENU UTAMA")
-st.sidebar.markdown("### FDSS KIP KULIAH")
+    nilai = [row.get(k, "") for k in kolom]
+
+    conn = koneksi_db()
+    cur = conn.cursor()
+
+    cur.execute("""
+        INSERT INTO data_kandidat (
+            No_Pendaftaran, NIK, Nama_Siswa, Asal_Sekolah,
+            Pilihan_Prodi_1, Aktif_DTSEN, Desil_DTSEN,
+            No_KIP, No_KKS, Pekerjaan_Ayah, Pekerjaan_Ibu,
+            Penghasilan_Ayah, Penghasilan_Ibu, Kepemilikan_Rumah,
+            Sumber_Listrik, Luas_Tanah, Luas_Bangunan,
+            Sumber_Air, MCK, Jumlah_Tanggungan, Prestasi_Siswa,
+            Jarak_Pusat_Kota_KM, Waktu_Pendaftaran
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(No_Pendaftaran) DO UPDATE SET
+            NIK=excluded.NIK,
+            Nama_Siswa=excluded.Nama_Siswa,
+            Asal_Sekolah=excluded.Asal_Sekolah,
+            Pilihan_Prodi_1=excluded.Pilihan_Prodi_1,
+            Aktif_DTSEN=excluded.Aktif_DTSEN,
+            Desil_DTSEN=excluded.Desil_DTSEN,
+            No_KIP=excluded.No_KIP,
+            No_KKS=excluded.No_KKS,
+            Pekerjaan_Ayah=excluded.Pekerjaan_Ayah,
+            Pekerjaan_Ibu=excluded.Pekerjaan_Ibu,
+            Penghasilan_Ayah=excluded.Penghasilan_Ayah,
+            Penghasilan_Ibu=excluded.Penghasilan_Ibu,
+            Kepemilikan_Rumah=excluded.Kepemilikan_Rumah,
+            Sumber_Listrik=excluded.Sumber_Listrik,
+            Luas_Tanah=excluded.Luas_Tanah,
+            Luas_Bangunan=excluded.Luas_Bangunan,
+            Sumber_Air=excluded.Sumber_Air,
+            MCK=excluded.MCK,
+            Jumlah_Tanggungan=excluded.Jumlah_Tanggungan,
+            Prestasi_Siswa=excluded.Prestasi_Siswa,
+            Jarak_Pusat_Kota_KM=excluded.Jarak_Pusat_Kota_KM
+    """, tuple(nilai) + (waktu_sekarang(),))
+
+    conn.commit()
+    conn.close()
+
+
+# =========================================================
+# 5. EVALUASI DATA UTAMA
+# =========================================================
+
+data_evaluasi = gabungkan_profil_database(df_mentah)
+hasil_fdss = evaluasi_aman(data_evaluasi)
+
+if not hasil_fdss.empty:
+    df = hasil_fdss.copy()
+
+
+# =========================================================
+# 6. TAMPILAN DAN TEMA
+# =========================================================
+
+st.markdown("""
+<style>
+.stApp {
+    background-color: #F2F8FF;
+}
+section[data-testid="stSidebar"] {
+    background-color: #DCEEFF;
+}
+h1, h2, h3 {
+    color: #155A91;
+}
+div[data-testid="stMetric"] {
+    background-color: #FFFFFF;
+    border: 1px solid #C8E1F7;
+    padding: 14px;
+    border-radius: 12px;
+}
+.stButton > button {
+    background-color: #2584C7;
+    color: white;
+    border-radius: 8px;
+    border: none;
+}
+.stButton > button:hover {
+    background-color: #17669F;
+    color: white;
+}
+</style>
+""", unsafe_allow_html=True)
+
+st.title("🎓 Sistem Pendukung Keputusan KIP Kuliah")
+st.markdown(
+    "### Fuzzy Decision Support System (FDSS)"
+    " — Universitas Lembah Dempo"
+)
+st.caption(
+    "Sistem evaluasi kelayakan calon penerima KIP Kuliah "
+    "| UAS Capstone Project"
+)
+
+st.divider()
 
 portal = st.sidebar.radio(
     "Pilih Portal",
     ["Publik", "Pendaftar", "Operator", "Admin"]
 )
 
-st.sidebar.divider()
+st.sidebar.markdown("---")
+st.sidebar.caption("FDSS KIP Kuliah")
 st.sidebar.caption("Universitas Lembah Dempo")
-st.sidebar.caption("UAS Capstone Project")
 
-# ===== WARNA STATUS =====
-def warna_status(row):
-    if row.get("Status_Administrasi") == "GUGUR ADMINISTRATIF":
-        return ["background-color: #FFE1E1; color: #9B2222"] * len(row)
-    return ["background-color: #DDF5E8; color: #176B43"] * len(row)
 
-# ===== PORTAL PUBLIK =====
+# =========================================================
+# 7. PORTAL PUBLIK
+# =========================================================
+
 if portal == "Publik":
-    st.header("📊 Dashboard Hasil Seleksi")
+    st.header("🌐 Portal Transparansi Publik")
+    st.write(
+        "Portal ini menampilkan informasi umum hasil evaluasi. "
+        "Data NIK dan informasi pribadi tidak ditampilkan."
+    )
 
-    total = len(df)
-    gugur = int(df["Flag_Gugur"].sum())
-    lolos = total - gugur
-    c1, c2, c3 = st.columns(3)
+    if hasil_fdss.empty:
+        st.warning("Data evaluasi belum tersedia.")
+    else:
+        total = len(hasil_fdss)
 
-    with c1:
-        st.markdown("""
-        <div style="background:#38BDF8;padding:20px;border-radius:15px;color:white;text-align:center;">
-        <h3 style="color:white;">👥 Total Kandidat</h3>
-        <h1 style="color:white;">{}</h1>
-        <p style="color:white;">Data Simulasi</p>
-        </div>
-        """.format(total), unsafe_allow_html=True)
-
-    with c2:
-        st.markdown(f"""
-        <div style="background:#34D399;padding:20px;border-radius:15px;color:white;text-align:center;">
-        <h3 style="color:white;">✅ Lolos Administrasi</h3>
-        <h1 style="color:white;">{lolos}</h1>
-        <p style="color:white;">Memenuhi Syarat</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-    with c3:
-        st.markdown(f"""
-        <div style="background:#F87171;padding:20px;border-radius:15px;color:white;text-align:center;">
-        <h3 style="color:white;">❌ Gugur Administratif</h3>
-        <h1 style="color:white;">{gugur}</h1>
-        <p style="color:white;">Tidak Memenuhi Syarat</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-    # ===== GRAFIK DISTRIBUSI KELAYAKAN =====
-    st.subheader("📊 Distribusi Kategori Kelayakan FDSS")
-
-    if "Kategori_Fuzzy" in df.columns:
-        kategori = df["Kategori_Fuzzy"].value_counts()
-
-        warna = {
-            "SANGAT LAYAK": "#16A34A",
-            "LAYAK": "#38BDF8",
-            "DIPERTIMBANGKAN": "#FACC15",
-            "KURANG LAYAK": "#F87171"
-        }
-
-        fig, ax = plt.subplots(figsize=(9, 4))
-        ax.bar(
-            kategori.index,
-            kategori.values,
-            color=[warna.get(x, "#60A5FA") for x in kategori.index]
-        )
-
-        ax.set_ylabel("Jumlah Kandidat")
-        ax.tick_params(axis="x", rotation=10)
-
-        for i, nilai in enumerate(kategori.values):
-            ax.text(i, nilai + 0.2, str(nilai), ha="center")
-
-        fig.patch.set_facecolor("#F2F9FF")
-        ax.set_facecolor("#F2F9FF")
-        st.pyplot(fig)
-        plt.close(fig)
-    st.subheader("🏆 Peringkat 10 Besar")
-
-    if "Peringkat" in df.columns:
-        top10 = df.dropna(subset=["Peringkat"]).sort_values("Peringkat").head(10)
-        kolom = [
-            c for c in [
-                "Peringkat", "No_Pendaftaran",
-                "Indeks_Fuzzy", "Skor_Pakar", "Kategori_Fuzzy"
-            ] if c in df.columns
-        ]
-        st.dataframe(top10[kolom], use_container_width=True, hide_index=True)
-
-    st.caption("Data yang ditampilkan merupakan data simulasi untuk keperluan akademik.")
-    st.divider()
-    st.subheader("🔎 Cek Status Kelulusan")
-
-    nomor = st.text_input("Masukkan Nomor Pendaftaran")
-
-    if nomor:
-        hasil_cari = df[
-            df["No_Pendaftaran"].astype(str).str.strip()
-            == nomor.strip()
-        ]
-
-        if not hasil_cari.empty:
-            data = hasil_cari.iloc[0]
-
-            st.success("Data pendaftaran ditemukan.")
-
-            col1, col2 = st.columns(2)
-
-            with col1:
-                st.write("**Nomor Pendaftaran:**", data["No_Pendaftaran"])
-                st.write("**Status Administrasi:**", data["Status_Administrasi"])
-
-            with col2:
-                st.write("**Kategori Kelayakan:**", data["Kategori_Fuzzy"])
-                st.write("**Peringkat:**", data["Peringkat"])
-
+        if "Flag_Gugur" in hasil_fdss.columns:
+            jumlah_lolos = int((~hasil_fdss["Flag_Gugur"].astype(bool)).sum())
+            jumlah_gugur = total - jumlah_lolos
         else:
-            st.warning("Nomor pendaftaran tidak ditemukan.")
+            jumlah_lolos = total
+            jumlah_gugur = 0
 
-# ===== PORTAL PENDAFTAR =====
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Total Pendaftar", total)
+        c2.metric("Lolos Administrasi", jumlah_lolos)
+        c3.metric("Gugur Administrasi", jumlah_gugur)
+
+        st.subheader("Distribusi Kategori FDSS")
+
+        if "Kategori_Fuzzy" in hasil_fdss.columns:
+            distribusi = (
+                hasil_fdss["Kategori_Fuzzy"]
+                .fillna("Tidak Diketahui")
+                .value_counts()
+            )
+
+            fig, ax = plt.subplots(figsize=(8, 4))
+            distribusi.plot(kind="bar", ax=ax)
+            ax.set_xlabel("Kategori Kelayakan")
+            ax.set_ylabel("Jumlah Pendaftar")
+            ax.set_title("Distribusi Hasil Evaluasi FDSS")
+            plt.xticks(rotation=0)
+            st.pyplot(fig)
+            plt.close(fig)
+
+        st.subheader("10 Pendaftar dengan Peringkat Teratas")
+
+        if "Peringkat" in hasil_fdss.columns:
+            kolom_tampil = [
+                c for c in [
+                    "Peringkat", "No_Pendaftaran",
+                    "Kategori_Fuzzy", "Indeks_Fuzzy"
+                ] if c in hasil_fdss.columns
+            ]
+
+            top10 = hasil_fdss.sort_values(
+                "Peringkat", ascending=True
+            ).head(10)
+
+            st.dataframe(
+                top10[kolom_tampil],
+                use_container_width=True,
+                hide_index=True
+            )
+
+        st.subheader("Pencarian Status Pendaftar")
+        nomor = st.text_input("Masukkan Nomor Pendaftaran")
+
+        if st.button("Cari Status"):
+            data_cari = hasil_fdss[
+                hasil_fdss["No_Pendaftaran"].astype(str) == nomor.strip()
+            ]
+
+            if data_cari.empty:
+                st.warning("Nomor pendaftaran tidak ditemukan.")
+            else:
+                row = data_cari.iloc[0]
+
+                st.success("Data pendaftar ditemukan.")
+                st.write("Nomor Pendaftaran:", row["No_Pendaftaran"])
+
+                if "Status_Administrasi" in row.index:
+                    st.write("Status Administrasi:", row["Status_Administrasi"])
+
+                if "Kategori_Fuzzy" in row.index:
+                    st.write("Kategori Kelayakan:", row["Kategori_Fuzzy"])
+
+                if "Peringkat" in row.index:
+                    st.write("Peringkat:", row["Peringkat"])
+
+                if "Indeks_Fuzzy" in row.index:
+                    st.write("Indeks FDSS:", row["Indeks_Fuzzy"])
+
+
+# =========================================================
+# 8. PORTAL PENDAFTAR
+# =========================================================
+
 elif portal == "Pendaftar":
     st.header("📝 Portal Pendaftar")
-    st.write("Formulir pendaftaran mandiri KIP Kuliah.")
+    st.write(
+        "Pendaftar dapat melakukan registrasi dan memperbarui "
+        "informasi ekonomi maupun kondisi tempat tinggal."
+    )
 
-    with st.form("form_pendaftaran"):
-        nomor = st.text_input("Nomor Pendaftaran")
-        nik = st.text_input("NIK")
-        nama = st.text_input("Nama Lengkap")
-        sekolah = st.text_input("Asal Sekolah")
-        prodi = st.text_input("Pilihan Program Studi")
+    tab1, tab2 = st.tabs([
+        "Registrasi Pendaftar",
+        "Pembaruan Profil dan Dokumen"
+    ])
 
-        kirim = st.form_submit_button("Daftar Sekarang")
+    with tab1:
+        st.subheader("Formulir Pendaftaran")
 
-    if kirim:
-        if not all([nomor, nik, nama, sekolah, prodi]):
-            st.warning("Semua kolom wajib diisi.")
-        else:
-            conn = sqlite3.connect(db_path)
-            cursor = conn.cursor()
+        with st.form("form_registrasi"):
+            no_daftar = st.text_input("Nomor Pendaftaran")
+            nik = st.text_input("NIK")
+            nama = st.text_input("Nama Siswa")
+            sekolah = st.text_input("Asal Sekolah")
+            prodi = st.text_input("Pilihan Program Studi")
 
-            try:
-                cursor.execute("""
-                    INSERT INTO data_kandidat
-                    (No_Pendaftaran, NIK, Nama_Siswa, Asal_Sekolah,
-                     Pilihan_Prodi, Status_Administrasi, Flag_Gugur)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    nomor.strip(),
-                    nik.strip(),
-                    nama.strip(),
-                    sekolah.strip(),
-                    prodi.strip(),
-                    "MENUNGGU VERIFIKASI",
-                    0
-                ))
+            daftar = st.form_submit_button("Simpan Pendaftaran")
 
-                conn.commit()
-                simpan_audit(
-                    "PENDAFTARAN BARU",
-                    nomor.strip(),
-                    "Pendaftar mengirim formulir pendaftaran."
+        if daftar:
+            if not no_daftar.strip() or not nama.strip():
+                st.error("Nomor pendaftaran dan nama wajib diisi.")
+            else:
+                conn = koneksi_db()
+                try:
+                    conn.execute("""
+                        INSERT INTO data_kandidat (
+                            No_Pendaftaran, NIK, Nama_Siswa,
+                            Asal_Sekolah, Pilihan_Prodi_1,
+                            Waktu_Pendaftaran
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (
+                        no_daftar.strip(), nik.strip(), nama.strip(),
+                        sekolah.strip(), prodi.strip(), waktu_sekarang()
+                    ))
+                    conn.commit()
+                    simpan_audit(
+                        "Registrasi Pendaftar",
+                        no_daftar,
+                        "Pendaftar melakukan registrasi mandiri."
+                    )
+                    st.success("Registrasi berhasil disimpan.")
+                except sqlite3.IntegrityError:
+                    st.error("Nomor pendaftaran sudah terdaftar.")
+                finally:
+                    conn.close()
+
+    with tab2:
+        st.subheader("Pembaruan Profil Sosial Ekonomi")
+
+        nomor_profil = st.text_input(
+            "Nomor Pendaftaran untuk pembaruan profil"
+        )
+
+        if nomor_profil:
+            conn = koneksi_db()
+            data_profil = pd.read_sql_query(
+                "SELECT * FROM data_kandidat WHERE No_Pendaftaran = ?",
+                conn,
+                params=(nomor_profil.strip(),)
+            )
+            conn.close()
+
+            if data_profil.empty:
+                st.warning("Nomor pendaftaran belum terdaftar.")
+            else:
+                profil_lama = data_profil.iloc[0]
+
+                with st.form("form_update_profil"):
+                    aktif_dtsen = st.selectbox(
+                        "Aktif DTSEN",
+                        ["Ya", "Tidak", "Tidak Diketahui"]
+                    )
+                    desil = st.selectbox(
+                        "Desil DTSEN",
+                        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+                    )
+                    no_kip = st.text_input("Nomor KIP")
+                    no_kks = st.text_input("Nomor KKS")
+                    pekerjaan_ayah = st.text_input("Pekerjaan Ayah")
+                    pekerjaan_ibu = st.text_input("Pekerjaan Ibu")
+                    penghasilan_ayah = st.text_input("Penghasilan Ayah")
+                    penghasilan_ibu = st.text_input("Penghasilan Ibu")
+                    rumah = st.selectbox(
+                        "Kepemilikan Rumah",
+                        ["Milik Sendiri", "Kontrak", "Menumpang", "Lainnya"]
+                    )
+                    listrik = st.text_input("Sumber Listrik")
+                    luas_tanah = st.text_input("Luas Tanah")
+                    luas_bangunan = st.text_input("Luas Bangunan")
+                    air = st.text_input("Sumber Air")
+                    mck = st.text_input("Kondisi MCK")
+                    tanggungan = st.number_input(
+                        "Jumlah Tanggungan",
+                        min_value=0,
+                        max_value=20,
+                        value=1
+                    )
+                    prestasi = st.text_input("Prestasi Siswa")
+                    jarak = st.number_input(
+                        "Jarak Pusat Kota (KM)",
+                        min_value=1.0,
+                        max_value=60.0,
+                        value=10.0
+                    )
+
+                    simpan_profil_button = st.form_submit_button(
+                        "Simpan Pembaruan Profil"
+                    )
+
+                if simpan_profil_button:
+                    conn = koneksi_db()
+                    conn.execute("""
+                        UPDATE data_kandidat SET
+                            Aktif_DTSEN=?, Desil_DTSEN=?,
+                            No_KIP=?, No_KKS=?,
+                            Pekerjaan_Ayah=?, Pekerjaan_Ibu=?,
+                            Penghasilan_Ayah=?, Penghasilan_Ibu=?,
+                            Kepemilikan_Rumah=?, Sumber_Listrik=?,
+                            Luas_Tanah=?, Luas_Bangunan=?,
+                            Sumber_Air=?, MCK=?, Jumlah_Tanggungan=?,
+                            Prestasi_Siswa=?, Jarak_Pusat_Kota_KM=?
+                        WHERE No_Pendaftaran=?
+                    """, (
+                        aktif_dtsen, desil, no_kip, no_kks,
+                        pekerjaan_ayah, pekerjaan_ibu,
+                        penghasilan_ayah, penghasilan_ibu,
+                        rumah, listrik, luas_tanah, luas_bangunan,
+                        air, mck, tanggungan, prestasi, jarak,
+                        nomor_profil.strip()
+                    ))
+                    conn.commit()
+                    conn.close()
+
+                    simpan_audit(
+                        "Pembaruan Profil",
+                        nomor_profil,
+                        "Pendaftar memperbarui data sosial ekonomi."
+                    )
+
+                    st.success("Profil berhasil diperbarui.")
+
+                st.divider()
+                st.subheader("Unggah Dokumen Pendukung")
+
+                dokumen = st.file_uploader(
+                    "Unggah dokumen PDF, JPG, atau PNG",
+                    type=["pdf", "jpg", "jpeg", "png"]
                 )
-                st.success("Pendaftaran berhasil disimpan!")
 
-            except sqlite3.IntegrityError:
-                st.error("Nomor pendaftaran sudah terdaftar.")
+                if dokumen is not None:
+                    if st.button("Simpan Dokumen"):
+                        nama_aman = (
+                            nomor_profil.strip().replace("/", "_")
+                            + "_"
+                            + dokumen.name.replace(" ", "_")
+                        )
+                        lokasi = os.path.join(FOLDER_DOKUMEN, nama_aman)
 
-            finally:
+                        with open(lokasi, "wb") as file:
+                            file.write(dokumen.getbuffer())
+
+                        simpan_audit(
+                            "Unggah Dokumen",
+                            nomor_profil,
+                            f"Dokumen disimpan: {nama_aman}"
+                        )
+                        st.success("Dokumen berhasil diunggah.")
+
+                st.divider()
+                st.subheader("Hasil Evaluasi Terbaru")
+
+                if st.button("Periksa Hasil Evaluasi"):
+                    data_terbaru = gabungkan_profil_database(df_mentah)
+                    hasil_terbaru = evaluasi_aman(data_terbaru)
+
+                    if not hasil_terbaru.empty:
+                        hasil_pribadi = hasil_terbaru[
+                            hasil_terbaru["No_Pendaftaran"].astype(str)
+                            == nomor_profil.strip()
+                        ]
+
+                        if hasil_pribadi.empty:
+                            st.warning(
+                                "Data pendaftar belum masuk ke data evaluasi utama."
+                            )
+                        else:
+                            st.dataframe(
+                                hasil_pribadi,
+                                use_container_width=True,
+                                hide_index=True
+                            )
+
+
+# =========================================================
+# 9. PORTAL OPERATOR
+# =========================================================
+
+elif portal == "Operator":
+    st.header("🧑‍💼 Portal Operator")
+    st.write(
+        "Operator bertugas memeriksa dokumen, memantau hasil evaluasi, "
+        "melakukan simulasi What-If, dan menyusun nominasi."
+    )
+
+    tab1, tab2, tab3 = st.tabs([
+        "Verifikasi Dokumen",
+        "What-If Analysis",
+        "Nominasi dan Ekspor"
+    ])
+
+    with tab1:
+        st.subheader("Verifikasi Data Pendaftar")
+
+        data_db = baca_data_kandidat()
+
+        if data_db.empty:
+            st.info("Belum ada data pendaftar yang tersimpan di database.")
+        else:
+            pilihan_nomor = st.selectbox(
+                "Pilih Nomor Pendaftaran",
+                data_db["No_Pendaftaran"].astype(str).tolist()
+            )
+
+            detail = data_db[
+                data_db["No_Pendaftaran"].astype(str) == pilihan_nomor
+            ].iloc[0]
+
+            st.write("Nama:", detail["Nama_Siswa"])
+            st.write("Asal Sekolah:", detail["Asal_Sekolah"])
+            st.write("Status Verifikasi:", detail["Status_Verifikasi"])
+
+            with st.form("form_verifikasi"):
+                status_verifikasi = st.selectbox(
+                    "Hasil Verifikasi",
+                    ["TERVERIFIKASI", "PERLU PERBAIKAN", "TIDAK VALID"]
+                )
+                catatan = st.text_area("Catatan Operator")
+                petugas = st.text_input("Nama Petugas")
+                simpan_verifikasi = st.form_submit_button(
+                    "Simpan Hasil Verifikasi"
+                )
+
+            if simpan_verifikasi:
+                conn = koneksi_db()
+                conn.execute("""
+                    UPDATE data_kandidat SET
+                        Status_Verifikasi=?,
+                        Catatan_Verifikasi=?,
+                        Petugas_Verifikasi=?,
+                        Waktu_Verifikasi=?
+                    WHERE No_Pendaftaran=?
+                """, (
+                    status_verifikasi,
+                    catatan,
+                    petugas,
+                    waktu_sekarang(),
+                    pilihan_nomor
+                ))
+                conn.commit()
                 conn.close()
 
-    st.divider()
-    st.subheader("📋 Pembaruan Data Ekonomi dan Tempat Tinggal")
+                simpan_audit(
+                    "Verifikasi Dokumen",
+                    petugas or "Operator",
+                    f"{pilihan_nomor}: {status_verifikasi}. {catatan}"
+                )
+                st.success("Hasil verifikasi berhasil disimpan.")
 
-    with st.form("form_update_profil"):
-        nomor_update = st.text_input("Nomor Pendaftaran untuk Pembaruan")
+        st.subheader("Riwayat Verifikasi")
+        data_db = baca_data_kandidat()
 
-        col1, col2 = st.columns(2)
-
-        with col1:
-            aktif_dtsen = st.selectbox("Aktif DTSEN", ["Ya", "Tidak"])
-            desil = st.selectbox("Desil DTSEN", ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"])
-            no_kip = st.text_input("Nomor KIP")
-            no_kks = st.text_input("Nomor KKS")
-            pekerjaan_ayah = st.text_input("Pekerjaan Ayah")
-            pekerjaan_ibu = st.text_input("Pekerjaan Ibu")
-            penghasilan_ayah = st.text_input("Penghasilan Ayah")
-            penghasilan_ibu = st.text_input("Penghasilan Ibu")
-
-        with col2:
-            rumah = st.text_input("Kepemilikan Rumah")
-            listrik = st.text_input("Sumber Listrik")
-            luas_tanah = st.text_input("Luas Tanah")
-            luas_bangunan = st.text_input("Luas Bangunan")
-            air = st.text_input("Sumber Air")
-            mck = st.text_input("MCK")
-            tanggungan = st.text_input("Jumlah Tanggungan")
-            prestasi = st.text_input("Prestasi Siswa")
-            jarak = st.number_input("Jarak Pusat Kota (KM)", min_value=1.0, max_value=60.0, value=1.0)
-
-        simpan_profil = st.form_submit_button("Simpan Pembaruan Profil")
-
-    
-    if simpan_profil:
-        conn = sqlite3.connect(db_path)
-        cursor = conn.cursor()
-
-        cursor.execute("""
-            UPDATE data_kandidat SET
-                Aktif_DTSEN=?, Desil_DTSEN=?, No_KIP=?, No_KKS=?,
-                Pekerjaan_Ayah=?, Pekerjaan_Ibu=?,
-                Penghasilan_Ayah=?, Penghasilan_Ibu=?,
-                Kepemilikan_Rumah=?, Sumber_Listrik=?,
-                Luas_Tanah=?, Luas_Bangunan=?, Sumber_Air=?,
-                MCK=?, Jumlah_Tanggungan=?, Prestasi_Siswa=?,
-                Jarak_Pusat_Kota_KM=?
-            WHERE No_Pendaftaran=?
-        """, (
-            aktif_dtsen, desil, no_kip, no_kks,
-            pekerjaan_ayah, pekerjaan_ibu,
-            penghasilan_ayah, penghasilan_ibu,
-            rumah, listrik, luas_tanah, luas_bangunan,
-            air, mck, tanggungan, prestasi, jarak,
-            nomor_update.strip()
-        ))
-
-        conn.commit()
-
-        if cursor.rowcount > 0:
-            data_db = pd.read_sql_query(
-                "SELECT * FROM data_kandidat WHERE No_Pendaftaran=?",
-                conn,
-                params=(nomor_update.strip(),)
+        if not data_db.empty:
+            kolom_verifikasi = [
+                c for c in [
+                    "No_Pendaftaran", "Nama_Siswa",
+                    "Status_Verifikasi", "Catatan_Verifikasi",
+                    "Petugas_Verifikasi", "Waktu_Verifikasi"
+                ] if c in data_db.columns
+            ]
+            st.dataframe(
+                data_db[kolom_verifikasi],
+                use_container_width=True,
+                hide_index=True
             )
 
-            pemetaan = {
-                "Aktif_DTSEN": "Aktif DTSEN",
-                "Desil_DTSEN": "Desil DTSEN",
-                "No_KIP": "No. KIP",
-                "No_KKS": "No. KKS",
-                "Pekerjaan_Ayah": "Pekerjaan Ayah",
-                "Pekerjaan_Ibu": "Pekerjaan Ibu",
-                "Penghasilan_Ayah": "Penghasilan Ayah",
-                "Penghasilan_Ibu": "Penghasilan Ibu",
-                "Kepemilikan_Rumah": "Kepemilikan Rumah",
-                "Sumber_Listrik": "Sumber Listrik",
-                "Luas_Tanah": "Luas Tanah",
-                "Luas_Bangunan": "Luas Bangunan",
-                "Sumber_Air": "Sumber Air",
-                "MCK": "MCK",
-                "Jumlah_Tanggungan": "Jumlah Tanggungan",
-                "Prestasi_Siswa": "Prestasi Siswa",
-                "Jarak_Pusat_Kota_KM": "Jarak Pusat Kota (KM)"
-            }
+    with tab2:
+        st.subheader("Simulasi What-If Analysis")
+        st.write(
+            "Simulasi ini membantu operator memahami perubahan "
+            "hasil apabila bobot atau kondisi kriteria diubah."
+        )
 
-            data_uji = df_mentah.copy()
-            nomor = nomor_update.strip()
+        faktor_ekonomi = st.slider(
+            "Pengaruh Kriteria Ekonomi",
+            min_value=0.5,
+            max_value=2.0,
+            value=1.0,
+            step=0.1
+        )
 
-            baris = data_uji[
-                data_uji["No_Pendaftaran"].astype(str).str.strip() == nomor
-            ]
+        faktor_jarak = st.slider(
+            "Pengaruh Kriteria Jarak",
+            min_value=0.5,
+            max_value=2.0,
+            value=1.0,
+            step=0.1
+        )
 
-            if baris.empty:
-                data_baru = {
-                    kolom: "Tidak Diketahui"
-                    for kolom in data_uji.columns
-                }
-                data_baru["No_Pendaftaran"] = nomor
-                data_baru["NIK"] = data_db.iloc[0]["NIK"]
-                data_baru["Nama Siswa"] = data_db.iloc[0]["Nama_Siswa"]
-                data_baru["Asal Sekolah"] = data_db.iloc[0]["Asal_Sekolah"]
-                data_baru["Pilihan Prodi 1"] = data_db.iloc[0]["Pilihan_Prodi"]
-                data_uji = pd.concat(
-                    [data_uji, pd.DataFrame([data_baru])],
-                    ignore_index=True
-                )
+        if st.button("Jalankan Simulasi What-If"):
+            st.info(
+                f"Faktor ekonomi: {faktor_ekonomi:.1f} | "
+                f"Faktor jarak: {faktor_jarak:.1f}"
+            )
 
-            indeks = data_uji[
-                data_uji["No_Pendaftaran"].astype(str).str.strip() == nomor
-            ].index[0]
-
-            for kolom_db, kolom_data in pemetaan.items():
-                if kolom_data in data_uji.columns:
-                    data_uji.loc[indeks, kolom_data] = data_db.iloc[0][kolom_db]
-
-            hasil_realtime = evaluasi_dataframe(data_uji, rules_config)
-
-            hasil_personal = hasil_realtime[
-                hasil_realtime["No_Pendaftaran"].astype(str).str.strip() == nomor
-            ]
+            st.write(
+                "Gunakan analisis sensitivitas Admin untuk membandingkan "
+                "peringkat baseline, perubahan ekonomi, dan perubahan jarak."
+            )
 
             simpan_audit(
-                "PEMBARUAN PROFIL DAN EVALUASI FDSS",
-                nomor,
-                "Profil diperbarui dan dievaluasi ulang."
+                "What-If Analysis",
+                "Operator",
+                f"Ekonomi={faktor_ekonomi}; Jarak={faktor_jarak}"
             )
 
-            st.success("Profil berhasil diperbarui dan dinilai ulang.")
+    with tab3:
+        st.subheader("Penyusunan Nominasi Calon Penerima")
 
-            st.subheader("📊 Hasil Penilaian FDSS Terbaru")
+        if hasil_fdss.empty:
+            st.warning("Hasil evaluasi belum tersedia.")
+        else:
+            data_nominasi = hasil_fdss.copy()
+
+            if "Flag_Gugur" in data_nominasi.columns:
+                data_nominasi = data_nominasi[
+                    ~data_nominasi["Flag_Gugur"].astype(bool)
+                ]
+
+            if "Peringkat" in data_nominasi.columns:
+                data_nominasi = data_nominasi.sort_values("Peringkat")
+
+            jumlah_nominasi = st.number_input(
+                "Jumlah calon yang akan dinominasikan",
+                min_value=1,
+                max_value=max(1, len(data_nominasi)),
+                value=min(10, max(1, len(data_nominasi)))
+            )
+
+            nominasi = data_nominasi.head(int(jumlah_nominasi))
+
+            kolom_nominasi = [
+                c for c in [
+                    "No_Pendaftaran", "Nama Siswa", "Nama_Siswa",
+                    "Indeks_Fuzzy", "Kategori_Fuzzy", "Peringkat"
+                ] if c in nominasi.columns
+            ]
+
             st.dataframe(
-                hasil_personal[
-                    ["No_Pendaftaran", "Indeks_Fuzzy", "Skor_Pakar",
-                     "Kategori_Fuzzy", "Peringkat"]
-                ],
+                nominasi[kolom_nominasi],
+                use_container_width=True,
+                hide_index=True
+            )
+
+            if st.button("Simpan Nominasi ke Database"):
+                conn = koneksi_db()
+
+                for _, row in nominasi.iterrows():
+                    nama_siswa = row.get(
+                        "Nama Siswa",
+                        row.get("Nama_Siswa", "")
+                    )
+
+                    conn.execute("""
+                        INSERT OR REPLACE INTO calon_penerima (
+                            No_Pendaftaran, Nama_Siswa,
+                            Indeks_Fuzzy, Kategori_Fuzzy,
+                            Peringkat, waktu_penetapan
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (
+                        str(row["No_Pendaftaran"]),
+                        str(nama_siswa),
+                        row.get("Indeks_Fuzzy"),
+                        str(row.get("Kategori_Fuzzy", "")),
+                        row.get("Peringkat"),
+                        waktu_sekarang()
+                    ))
+
+                conn.commit()
+                conn.close()
+
+                simpan_audit(
+                    "Penyimpanan Nominasi",
+                    "Operator",
+                    f"{len(nominasi)} kandidat disimpan."
+                )
+                st.success("Nominasi berhasil disimpan.")
+
+            csv_nominasi = nominasi[kolom_nominasi].to_csv(index=False).encode("utf-8")
+            st.download_button(
+                "Unduh Nominasi CSV",
+                data=csv_nominasi,
+                file_name="calon_penerima_kip.csv",
+                mime="text/csv"
+            )
+
+
+# =========================================================
+# 10. PORTAL ADMIN
+# =========================================================
+
+elif portal == "Admin":
+    st.header("⚙️ Portal Administrator")
+    st.write(
+        "Admin mengelola aturan FDSS, melakukan evaluasi ulang, "
+        "memantau audit, mengelola backup, dan menerbitkan penetapan."
+    )
+
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
+        "Batch Re-Evaluation",
+        "Editor Aturan",
+        "Analisis Sensitivitas",
+        "Audit dan Backup",
+        "Penetapan SK"
+    ])
+
+    # -----------------------------------------------------
+    # BATCH RE-EVALUATION
+    # -----------------------------------------------------
+
+    with tab1:
+        st.subheader("Batch Re-Evaluation")
+
+        st.write(
+            "Proses ini menghitung ulang seluruh data pendaftar "
+            "menggunakan aturan FDSS terbaru."
+        )
+
+        st.metric("Jumlah Data Pendaftar", len(data_evaluasi))
+
+        if st.button("Jalankan Batch Re-Evaluation"):
+            with st.spinner("Sedang melakukan evaluasi ulang..."):
+                data_baru = gabungkan_profil_database(df_mentah)
+                hasil_baru = evaluasi_aman(data_baru)
+
+                if not hasil_baru.empty:
+                    hasil_baru.to_csv(FILE_HASIL, index=False)
+                    simpan_riwayat_evaluasi(
+                        hasil_baru,
+                        "Admin Batch Re-Evaluation"
+                    )
+
+                    simpan_audit(
+                        "Batch Re-Evaluation",
+                        "Admin",
+                        f"Evaluasi ulang {len(hasil_baru)} data."
+                    )
+
+                    st.success("Batch Re-Evaluation berhasil.")
+                    st.dataframe(
+                        hasil_baru,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                    st.download_button(
+                        "Unduh Hasil Evaluasi",
+                        data=hasil_baru.to_csv(index=False).encode("utf-8"),
+                        file_name="hasil_evaluasi_fdss.csv",
+                        mime="text/csv"
+                    )
+
+    # -----------------------------------------------------
+    # EDITOR ATURAN
+    # -----------------------------------------------------
+
+    with tab2:
+        st.subheader("Editor Aturan dan Bobot FDSS")
+
+        st.warning(
+            "Perubahan aturan akan memengaruhi hasil evaluasi berikutnya. "
+            "Backup konfigurasi dibuat sebelum perubahan disimpan."
+        )
+
+        bobot_umum = rules_config.get("bobot_prioritas_umum", {})
+        bobot_khusus = rules_config.get("bobot_khusus", {})
+        bobot_desil = bobot_khusus.get("desil", {})
+
+        st.markdown("**Bobot Prioritas Umum**")
+
+        bobot_baru = {}
+
+        for prioritas in ["P1", "P2", "P3", "P4", "P5", "P6"]:
+            nilai_awal = int(bobot_umum.get(prioritas, 0))
+            bobot_baru[prioritas] = st.number_input(
+                f"Bobot {prioritas}",
+                min_value=0,
+                max_value=1000,
+                value=nilai_awal,
+                step=1,
+                key=f"bobot_{prioritas}"
+            )
+
+        st.markdown("**Bobot Khusus Administrasi**")
+
+        aktif_dtsen_baru = st.number_input(
+            "Bobot Aktif DTSEN",
+            min_value=0,
+            max_value=1000,
+            value=int(bobot_khusus.get("aktif_dtsen", 100))
+        )
+
+        kip_baru = st.number_input(
+            "Bobot Nomor KIP",
+            min_value=0,
+            max_value=1000,
+            value=int(bobot_khusus.get("no_kip", 100))
+        )
+
+        kks_baru = st.number_input(
+            "Bobot Nomor KKS",
+            min_value=0,
+            max_value=1000,
+            value=int(bobot_khusus.get("no_kks", 100))
+        )
+
+        st.markdown("**Bobot Desil DTSEN**")
+
+        desil_baru = {}
+        for desil_nomor in ["1", "2", "3", "4"]:
+            desil_baru[desil_nomor] = st.number_input(
+                f"Bobot Desil {desil_nomor}",
+                min_value=0,
+                max_value=1000,
+                value=int(bobot_desil.get(desil_nomor, 0)),
+                key=f"desil_{desil_nomor}"
+            )
+
+        st.markdown("**Ambang Kategori Fuzzy**")
+
+        fuzzy_lama = rules_config.get("fuzzy_membership", {})
+
+        sangat_layak = st.number_input(
+            "Ambang Sangat Layak",
+            min_value=0.0,
+            max_value=1.0,
+            value=float(fuzzy_lama.get("sangat_layak_min", 0.75)),
+            step=0.01
+        )
+
+        layak = st.number_input(
+            "Ambang Layak",
+            min_value=0.0,
+            max_value=1.0,
+            value=float(fuzzy_lama.get("layak_min", 0.55)),
+            step=0.01
+        )
+
+        dipertimbangkan = st.number_input(
+            "Ambang Dipertimbangkan",
+            min_value=0.0,
+            max_value=1.0,
+            value=float(fuzzy_lama.get("dipertimbangkan_min", 0.40)),
+            step=0.01
+        )
+
+        if st.button("Simpan Perubahan Aturan"):
+            if not (
+                sangat_layak >= layak >= dipertimbangkan
+            ):
+                st.error(
+                    "Urutan ambang harus Sangat Layak ≥ Layak ≥ Dipertimbangkan."
+                )
+            else:
+                backup_file_config()
+
+                rules_config["bobot_prioritas_umum"] = bobot_baru
+                rules_config["bobot_khusus"]["aktif_dtsen"] = aktif_dtsen_baru
+                rules_config["bobot_khusus"]["no_kip"] = kip_baru
+                rules_config["bobot_khusus"]["no_kks"] = kks_baru
+                rules_config["bobot_khusus"]["desil"] = desil_baru
+
+                rules_config["fuzzy_membership"] = {
+                    "sangat_layak_min": sangat_layak,
+                    "layak_min": layak,
+                    "dipertimbangkan_min": dipertimbangkan
+                }
+
+                rules_config["last_updated"] = waktu_sekarang()
+
+                with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+                    json.dump(
+                        rules_config,
+                        f,
+                        indent=4,
+                        ensure_ascii=False
+                    )
+
+                simpan_audit(
+                    "Perubahan Aturan FDSS",
+                    "Admin",
+                    "Admin memperbarui bobot dan ambang fuzzy."
+                )
+
+                st.success(
+                    "Aturan berhasil disimpan. "
+                    "Jalankan Batch Re-Evaluation untuk menerapkan aturan."
+                )
+
+        st.divider()
+        st.markdown("**Konfigurasi Kriteria Jarak**")
+        st.json(rules_config.get("kriteria_15_jarak_km", {}))
+
+    # -----------------------------------------------------
+    # ANALISIS SENSITIVITAS DAN SAW
+    # -----------------------------------------------------
+
+    with tab3:
+        st.subheader("Analisis Sensitivitas FDSS")
+
+        if hasil_fdss.empty:
+            st.warning("Hasil evaluasi belum tersedia.")
+        else:
+            try:
+                baseline, skenario_ekonomi, skenario_jarak = (
+                    analisis_sensitivitas(data_evaluasi, rules_config)
+                )
+
+                ringkasan = ringkasan_sensitivitas(
+                    baseline,
+                    skenario_ekonomi,
+                    skenario_jarak
+                )
+
+                st.markdown("**Perbandingan Tiga Skenario**")
+                st.dataframe(
+                    ringkasan,
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.markdown("**Top 10 Baseline**")
+                st.dataframe(
+                    baseline.sort_values("Peringkat").head(10),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.markdown("**Top 10 Ekonomi +50% dan Kartu -30%**")
+                st.dataframe(
+                    skenario_ekonomi.sort_values("Peringkat").head(10),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.markdown("**Top 10 Jarak +100%**")
+                st.dataframe(
+                    skenario_jarak.sort_values("Peringkat").head(10),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                # Grafik pergeseran peringkat.
+                kolom_id = "No_Pendaftaran"
+
+                rank_baseline = baseline[
+                    [kolom_id, "Peringkat"]
+                ].rename(columns={"Peringkat": "Baseline"})
+
+                rank_ekonomi = skenario_ekonomi[
+                    [kolom_id, "Peringkat"]
+                ].rename(columns={"Peringkat": "Ekonomi"})
+
+                rank_jarak = skenario_jarak[
+                    [kolom_id, "Peringkat"]
+                ].rename(columns={"Peringkat": "Jarak"})
+
+                pergeseran = rank_baseline.merge(
+                    rank_ekonomi, on=kolom_id, how="inner"
+                ).merge(
+                    rank_jarak, on=kolom_id, how="inner"
+                )
+
+                pergeseran["Perubahan_Ekonomi"] = (
+                    pergeseran["Ekonomi"] - pergeseran["Baseline"]
+                )
+                pergeseran["Perubahan_Jarak"] = (
+                    pergeseran["Jarak"] - pergeseran["Baseline"]
+                )
+
+                st.markdown("**Visualisasi Pergeseran Peringkat**")
+
+                fig, ax = plt.subplots(figsize=(10, 5))
+                ax.plot(
+                    pergeseran["Baseline"],
+                    pergeseran["Perubahan_Ekonomi"],
+                    "o",
+                    label="Skenario Ekonomi"
+                )
+                ax.plot(
+                    pergeseran["Baseline"],
+                    pergeseran["Perubahan_Jarak"],
+                    "o",
+                    label="Skenario Jarak"
+                )
+                ax.axhline(0, linestyle="--")
+                ax.set_xlabel("Peringkat Baseline")
+                ax.set_ylabel("Perubahan Peringkat")
+                ax.set_title("Pergeseran Peringkat Antar Skenario")
+                ax.legend()
+                st.pyplot(fig)
+                plt.close(fig)
+
+                st.divider()
+                st.subheader("Perbandingan FDSS dan SAW")
+
+                try:
+                    hasil_saw = evaluasi_saw(data_evaluasi, rules_config)
+                except TypeError:
+                    hasil_saw = evaluasi_saw(data_evaluasi)
+
+                if not hasil_saw.empty:
+                    kolom_saw = [
+                        c for c in [
+                            "No_Pendaftaran", "Peringkat",
+                            "Indeks_Fuzzy", "Skor_Pakar",
+                            "Skor_SAW", "Kategori_Fuzzy"
+                        ] if c in hasil_saw.columns
+                    ]
+
+                    st.markdown("**Top 10 SAW**")
+                    st.dataframe(
+                        hasil_saw.sort_values("Peringkat").head(10)[kolom_saw],
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                    # Membandingkan peringkat berdasarkan nomor pendaftaran.
+                    perbandingan = baseline[
+                        ["No_Pendaftaran", "Peringkat"]
+                    ].rename(columns={"Peringkat": "Rank_FDSS"})
+
+                    perbandingan = perbandingan.merge(
+                        hasil_saw[["No_Pendaftaran", "Peringkat"]].rename(
+                            columns={"Peringkat": "Rank_SAW"}
+                        ),
+                        on="No_Pendaftaran",
+                        how="inner"
+                    )
+
+                    perbandingan["Selisih_Peringkat"] = (
+                        perbandingan["Rank_SAW"]
+                        - perbandingan["Rank_FDSS"]
+                    )
+
+                    st.markdown("**Perbandingan Peringkat FDSS dan SAW**")
+                    st.dataframe(
+                        perbandingan.sort_values("Rank_FDSS"),
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                    # Rank reversal: pasangan kandidat yang urutannya berubah.
+                    rank_reversal = []
+
+                    data_banding = perbandingan.dropna(
+                        subset=["Rank_FDSS", "Rank_SAW"]
+                    ).reset_index(drop=True)
+
+                    for i in range(len(data_banding)):
+                        for j in range(i + 1, len(data_banding)):
+                            a = data_banding.iloc[i]
+                            b = data_banding.iloc[j]
+
+                            urutan_fdss = (
+                                a["Rank_FDSS"] < b["Rank_FDSS"]
+                            )
+                            urutan_saw = (
+                                a["Rank_SAW"] < b["Rank_SAW"]
+                            )
+
+                            if urutan_fdss != urutan_saw:
+                                rank_reversal.append({
+                                    "Kandidat_A": a["No_Pendaftaran"],
+                                    "Kandidat_B": b["No_Pendaftaran"],
+                                    "Rank_FDSS_A": a["Rank_FDSS"],
+                                    "Rank_FDSS_B": b["Rank_FDSS"],
+                                    "Rank_SAW_A": a["Rank_SAW"],
+                                    "Rank_SAW_B": b["Rank_SAW"]
+                                })
+
+                    st.markdown("**Analisis Rank Reversal**")
+
+                    if rank_reversal:
+                        reversal_df = pd.DataFrame(rank_reversal)
+                        st.write(
+                            f"Ditemukan {len(reversal_df)} pasangan "
+                            "kandidat yang mengalami perubahan urutan."
+                        )
+                        st.dataframe(
+                            reversal_df.head(20),
+                            use_container_width=True,
+                            hide_index=True
+                        )
+
+                        st.info(
+                            "Perbedaan urutan dapat terjadi karena SAW "
+                            "menggunakan penjumlahan skor berbobot secara "
+                            "crisp, sedangkan FDSS memodelkan tingkat "
+                            "keanggotaan dan ketidakpastian melalui "
+                            "inferensi fuzzy. Karena itu, FDSS dapat "
+                            "membedakan kondisi sosial ekonomi yang "
+                            "berada pada batas antar kategori."
+                        )
+                    else:
+                        st.info(
+                            "Tidak ditemukan pasangan rank reversal "
+                            "pada hasil perbandingan saat ini. "
+                            "Jangan menyimpulkan adanya dua rank reversal "
+                            "jika hasil aktual tidak menunjukkannya."
+                        )
+
+                else:
+                    st.warning("Hasil evaluasi SAW kosong.")
+
+            except Exception as e:
+                st.error(f"Analisis sensitivitas gagal: {e}")
+
+        st.divider()
+        st.subheader("Executive Summary untuk Pimpinan")
+
+        if not hasil_fdss.empty:
+            total_data = len(hasil_fdss)
+
+            if "Kategori_Fuzzy" in hasil_fdss.columns:
+                distribusi = hasil_fdss["Kategori_Fuzzy"].value_counts()
+            else:
+                distribusi = pd.Series(dtype=int)
+
+            if "Flag_Gugur" in hasil_fdss.columns:
+                jumlah_valid = int(
+                    (~hasil_fdss["Flag_Gugur"].astype(bool)).sum()
+                )
+            else:
+                jumlah_valid = total_data
+
+            jumlah_dipertimbangkan = int(
+                distribusi.get("DIPERTIMBANGKAN", 0)
+            )
+
+            jumlah_sangat_layak = int(
+                distribusi.get("SANGAT LAYAK", 0)
+            )
+
+            jumlah_layak = int(distribusi.get("LAYAK", 0))
+
+            st.markdown(
+                f"""
+**Kepada Yth. Rektor dan Wakil Rektor Bidang Kemahasiswaan
+Universitas Lembah Dempo**
+
+Berdasarkan hasil evaluasi terhadap **{total_data} pendaftar**, sistem
+Fuzzy Decision Support System (FDSS) menghasilkan **{jumlah_valid} kandidat
+yang memenuhi pemeriksaan administrasi**. Evaluasi menggunakan pendekatan
+fuzzy untuk mempertimbangkan ketidakpastian pada kondisi sosial ekonomi,
+sehingga penilaian tidak hanya bergantung pada batas angka yang kaku.
+
+Distribusi hasil menunjukkan terdapat **{jumlah_sangat_layak} kandidat
+SANGAT LAYAK**, **{jumlah_layak} kandidat LAYAK**, dan
+**{jumlah_dipertimbangkan} kandidat DIPERTIMBANGKAN**. Distribusi tersebut
+dapat dijadikan dasar awal dalam menentukan kuota penerima. Penetapan kuota
+akhir tetap perlu disesuaikan dengan jumlah kuota resmi dan kebijakan
+institusi.
+
+Kandidat dengan kategori **DIPERTIMBANGKAN** direkomendasikan untuk
+mendapatkan verifikasi lapangan, khususnya terkait kondisi tempat tinggal,
+penghasilan keluarga, dan kesesuaian dokumen. Langkah ini diperlukan agar
+keputusan tidak hanya bergantung pada data administratif.
+
+Dengan demikian, FDSS direkomendasikan sebagai alat bantu pengambilan
+keputusan yang transparan dan terukur. Keputusan akhir penerima KIP Kuliah
+tetap berada pada pihak universitas setelah mempertimbangkan hasil sistem,
+verifikasi dokumen, dan ketentuan program yang berlaku.
+                """
+            )
+
+
+    # -----------------------------------------------------
+    # AUDIT DAN BACKUP
+    # -----------------------------------------------------
+
+    with tab4:
+        st.subheader("Audit Trail")
+
+        conn = koneksi_db()
+        audit = pd.read_sql_query(
+            "SELECT * FROM audit_trail ORDER BY id DESC",
+            conn
+        )
+        conn.close()
+
+        if audit.empty:
+            st.info("Belum terdapat aktivitas yang tercatat.")
+        else:
+            st.dataframe(
+                audit,
+                use_container_width=True,
+                hide_index=True
+            )
+
+        st.divider()
+        st.subheader("Backup Sistem")
+
+        st.write(
+            "Backup database dan konfigurasi disimpan pada folder "
+            "`05_SISTEM_UPDATE_AMAN`."
+        )
+
+        if st.button("Buat Backup Database"):
+            hasil_backup = backup_database()
+
+            if hasil_backup:
+                simpan_audit(
+                    "Backup Database",
+                    "Admin",
+                    os.path.basename(hasil_backup)
+                )
+                st.success(
+                    f"Backup database berhasil dibuat: "
+                    f"{os.path.basename(hasil_backup)}"
+                )
+            else:
+                st.warning("Database belum tersedia untuk di-backup.")
+
+        if st.button("Buat Backup Konfigurasi"):
+            hasil_backup = backup_file_config()
+
+            if hasil_backup:
+                simpan_audit(
+                    "Backup Konfigurasi",
+                    "Admin",
+                    os.path.basename(hasil_backup)
+                )
+                st.success(
+                    f"Backup konfigurasi berhasil dibuat: "
+                    f"{os.path.basename(hasil_backup)}"
+                )
+            else:
+                st.warning("File konfigurasi tidak ditemukan.")
+
+        st.markdown("**Daftar File Backup**")
+
+        daftar_backup = []
+
+        for root, _, files in os.walk(FOLDER_BACKUP):
+            for nama_file in files:
+                lokasi = os.path.join(root, nama_file)
+                daftar_backup.append({
+                    "Nama File": nama_file,
+                    "Lokasi": os.path.relpath(lokasi, BASE_DIR),
+                    "Ukuran (KB)": round(os.path.getsize(lokasi) / 1024, 2)
+                })
+
+        if daftar_backup:
+            st.dataframe(
+                pd.DataFrame(daftar_backup),
                 use_container_width=True,
                 hide_index=True
             )
         else:
-            st.error("Nomor pendaftaran tidak ditemukan.")
+            st.info("Belum ada file backup.")
 
+    # -----------------------------------------------------
+    # PENETAPAN SK
+    # -----------------------------------------------------
+
+    with tab5:
+        st.subheader("Penetapan Akhir Penerima")
+
+        conn = koneksi_db()
+        calon = pd.read_sql_query(
+            "SELECT * FROM calon_penerima ORDER BY Peringkat ASC",
+            conn
+        )
         conn.close()
 
-
-# ===== PORTAL OPERATOR =====
-elif portal == "Operator":
-    st.header("🧑‍💻 Portal Operator")
-    st.write("Verifikasi berkas lapangan dan pemantauan kandidat.")
-
-    # Menambahkan kolom verifikasi jika belum tersedia
-    conn = sqlite3.connect(db_path)
-    cursor = conn.cursor()
-
-    kolom_db = [
-        row[1] for row in cursor.execute(
-            "PRAGMA table_info(data_kandidat)"
-        ).fetchall()
-    ]
-
-    kolom_tambahan = {
-        "Status_Verifikasi": "TEXT DEFAULT 'BELUM DIVERIFIKASI'",
-        "Catatan_Verifikasi": "TEXT",
-        "Petugas_Verifikasi": "TEXT",
-        "Waktu_Verifikasi": "TEXT"
-    }
-
-    for nama_kolom, tipe in kolom_tambahan.items():
-        if nama_kolom not in kolom_db:
-            cursor.execute(
-                f"ALTER TABLE data_kandidat ADD COLUMN {nama_kolom} {tipe}"
+        if calon.empty:
+            st.info(
+                "Belum ada nominasi. Operator harus menyimpan nominasi terlebih dahulu."
             )
-
-    conn.commit()
-
-    df_pendaftar = pd.read_sql_query(
-        "SELECT * FROM data_kandidat ORDER BY No_Pendaftaran",
-        conn
-    )
-    conn.close()
-
-    st.subheader("📋 Verifikasi Berkas Lapangan")
-
-    if not df_pendaftar.empty:
-        nomor_pendaftar = st.selectbox(
-            "Pilih Nomor Pendaftaran",
-            df_pendaftar["No_Pendaftaran"].tolist()
-        )
-
-        kandidat = df_pendaftar[
-            df_pendaftar["No_Pendaftaran"] == nomor_pendaftar
-        ].iloc[0]
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            st.write("**Nama:**", kandidat["Nama_Siswa"])
-            st.write("**Asal Sekolah:**", kandidat["Asal_Sekolah"])
-
-        with col2:
-            st.write("**Program Studi:**", kandidat["Pilihan_Prodi"])
-            st.write(
-                "**Status Saat Ini:**",
-                kandidat["Status_Verifikasi"]
-            )
-
-        with st.form("form_verifikasi_lapangan"):
-            petugas = st.text_input("Nama Petugas Verifikasi")
-
-            status_verifikasi = st.selectbox(
-                "Hasil Verifikasi Berkas",
-                [
-                    "TERVERIFIKASI",
-                    "PERLU PERBAIKAN",
-                    "TIDAK VALID"
-                ]
-            )
-
-            catatan = st.text_area(
-                "Catatan Hasil Verifikasi"
-            )
-
-            simpan_verifikasi = st.form_submit_button(
-                "Simpan Hasil Verifikasi"
-            )
-
-        if simpan_verifikasi:
-            if not petugas.strip():
-                st.warning("Nama petugas wajib diisi.")
-            else:
-                conn = sqlite3.connect(db_path)
-                cursor = conn.cursor()
-
-                waktu = datetime.now().strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                )
-
-                cursor.execute("""
-                    UPDATE data_kandidat
-                    SET Status_Verifikasi = ?,
-                        Catatan_Verifikasi = ?,
-                        Petugas_Verifikasi = ?,
-                        Waktu_Verifikasi = ?
-                    WHERE No_Pendaftaran = ?
-                """, (
-                    status_verifikasi,
-                    catatan.strip(),
-                    petugas.strip(),
-                    waktu,
-                    nomor_pendaftar
-                ))
-
-                conn.commit()
-                conn.close()
-
-                simpan_audit(
-                    "VERIFIKASI BERKAS",
-                    petugas.strip(),
-                    f"{nomor_pendaftar}: {status_verifikasi}"
-                )
-
-                st.success("Hasil verifikasi berhasil disimpan.")
-                st.rerun()
-
-        st.divider()
-        st.subheader("📑 Riwayat Verifikasi Kandidat")
-
-        conn = sqlite3.connect(db_path)
-        df_verifikasi = pd.read_sql_query("""
-            SELECT
-                No_Pendaftaran,
-                Nama_Siswa,
-                Status_Verifikasi,
-                Catatan_Verifikasi,
-                Petugas_Verifikasi,
-                Waktu_Verifikasi
-            FROM data_kandidat
-            ORDER BY Waktu_Verifikasi DESC
-        """, conn)
-        conn.close()
-
-        st.dataframe(
-            df_verifikasi,
-            use_container_width=True,
-            hide_index=True
-        )
-
-    else:
-        st.info("Belum ada pendaftar yang tersimpan di database.")
-
-    # ===== DATA HASIL PENILAIAN =====
-    st.divider()
-    st.subheader("📊 Data Hasil Penilaian FDSS")
-
-    pilihan = st.selectbox(
-        "Filter Status Administrasi",
-        ["Semua", "LOLOS ADMINISTRASI", "GUGUR ADMINISTRATIF"]
-    )
-
-    if pilihan == "Semua":
-        tampil = df.copy()
-    else:
-        tampil = df[
-            df["Status_Administrasi"] == pilihan
-        ].copy()
-
-    st.metric("Jumlah Data Ditampilkan", len(tampil))
-
-    kolom = [
-        c for c in [
-            "No_Pendaftaran",
-            "Status_Administrasi",
-            "Indeks_Fuzzy",
-            "Skor_Pakar",
-            "Kategori_Fuzzy",
-            "Peringkat"
-        ] if c in tampil.columns
-    ]
-
-    st.dataframe(
-        tampil[kolom].style.apply(warna_status, axis=1),
-        use_container_width=True,
-        hide_index=True
-    )
-
-    st.download_button(
-        "⬇️ Unduh Data Hasil Filter",
-        data=tampil.to_csv(index=False).encode("utf-8"),
-        file_name="hasil_filter_fdss.csv",
-        mime="text/csv"
-    )
-    
-    # ===== WHAT-IF ANALYSIS =====
-    st.divider()
-    st.subheader("🔍 What-If Analysis")
-    st.write("Ubah ambang kategori fuzzy dan lihat perubahan jumlah kandidat.")
-
-    batas_asli = rules_config["fuzzy_membership"]
-
-    ambang_sangat = st.slider(
-        "Ambang Sangat Layak",
-        0.50, 1.00,
-        float(batas_asli["sangat_layak_min"]),
-        0.01
-    )
-
-    ambang_layak = st.slider(
-        "Ambang Layak",
-        0.30, 0.90,
-        float(batas_asli["layak_min"]),
-        0.01
-    )
-
-    ambang_pertimbangan = st.slider(
-        "Ambang Dipertimbangkan",
-        0.10, 0.70,
-        float(batas_asli["dipertimbangkan_min"]),
-        0.01
-    )
-
-    if not (
-        ambang_sangat > ambang_layak > ambang_pertimbangan
-    ):
-        st.warning(
-            "Urutan ambang harus: Sangat Layak > Layak > Dipertimbangkan."
-        )
-    else:
-        cfg_simulasi = json.loads(json.dumps(rules_config))
-
-        cfg_simulasi["fuzzy_membership"] = {
-            "sangat_layak_min": ambang_sangat,
-            "layak_min": ambang_layak,
-            "dipertimbangkan_min": ambang_pertimbangan
-        }
-
-        hasil_simulasi = df.copy()
-
-        hasil_simulasi["Kategori_WhatIf"] = (
-            hasil_simulasi["Indeks_Fuzzy"].apply(
-                lambda nilai: kategori_fuzzy(nilai, cfg_simulasi)
-            )
-        )
-
-        st.caption("Hasil simulasi berdasarkan indeks FDSS yang sudah dihitung.")
-
-        jumlah_layak = hasil_simulasi[
-            hasil_simulasi["Kategori_WhatIf"].isin(
-                ["SANGAT LAYAK", "LAYAK"]
-            )
-        ].shape[0]
-
-        jumlah_pertimbangan = hasil_simulasi[
-            hasil_simulasi["Kategori_WhatIf"] == "DIPERTIMBANGKAN"
-        ].shape[0]
-
-        jumlah_kurang = hasil_simulasi[
-            hasil_simulasi["Kategori_WhatIf"] == "KURANG LAYAK"
-        ].shape[0]
-
-        col1, col2, col3 = st.columns(3)
-
-        col1.metric("Layak", jumlah_layak)
-        col2.metric("Dipertimbangkan", jumlah_pertimbangan)
-        col3.metric("Kurang Layak", jumlah_kurang)
-
-        st.dataframe(
-            hasil_simulasi[
-                ["No_Pendaftaran", "Indeks_Fuzzy", "Kategori_WhatIf"]
-            ].sort_values("Indeks_Fuzzy", ascending=False),
-            use_container_width=True,
-            hide_index=True
-        )
-
-
-    # ===== EXPORT CALON PENERIMA =====
-    st.divider()
-    st.subheader("📤 Export Nominasi Calon Penerima")
-
-    batas_kuota = st.number_input(
-        "Jumlah kuota penerima",
-        min_value=1,
-        value=20,
-        step=1
-    )
-
-    calon = df[
-        (df["Flag_Gugur"] == False)
-    ].sort_values(
-        ["Indeks_Fuzzy", "Skor_Pakar"],
-        ascending=[False, False]
-    ).head(int(batas_kuota)).copy()
-
-    st.write("Daftar nominasi berdasarkan peringkat FDSS:")
-    st.dataframe(calon, use_container_width=True, hide_index=True)
-
-    if st.button("Simpan Nominasi ke Database"):
-        conn = sqlite3.connect(db_path)
-
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS calon_penerima (
-                No_Pendaftaran TEXT PRIMARY KEY,
-                Indeks_Fuzzy REAL,
-                Skor_Pakar REAL,
-                Kategori_Fuzzy TEXT,
-                Peringkat INTEGER
-            )
-        """)
-
-        calon_simpan = calon[
-            [
-                "No_Pendaftaran",
-                "Indeks_Fuzzy",
-                "Skor_Pakar",
-                "Kategori_Fuzzy",
-                "Peringkat"
-            ]
-        ]
-
-        calon_simpan.to_sql(
-            "calon_penerima",
-            conn,
-            if_exists="replace",
-            index=False
-        )
-
-        conn.close()
-        st.success(
-            f"{len(calon_simpan)} kandidat berhasil disimpan ke tabel calon_penerima."
-        )
-   
-# ===== PORTAL ADMIN =====
-elif portal == "Admin":
-    st.header("⚙️ Portal Administrator")
-    st.write("Pengelolaan konfigurasi dan data sistem FDSS.")
-
-    # ===== BATCH RE-EVALUATION =====
-    st.divider()
-    st.subheader("🔄 Batch Re-Evaluation")
-    st.write(
-        "Hitung ulang seluruh pendaftar menggunakan aturan FDSS terbaru."
-    )
-
-    if st.button("🚀 Jalankan Evaluasi Ulang", key="batch_reevaluation"):
-        try:
-            with open(
-                os.path.join(folder, "rules_config.json"),
-                "r",
-                encoding="utf-8"
-            ) as f:
-                cfg_batch = json.load(f)
-
-            hasil_baru = evaluasi_dataframe(
-                df_mentah.copy(),
-                cfg_batch
-            )
-
-            hasil_baru.to_csv(file_data, index=False)
-            df = hasil_baru
-
-            st.success(
-                f"Evaluasi ulang berhasil! "
-                f"{len(hasil_baru)} data telah dihitung ulang."
-            )
-            st.dataframe(hasil_baru, use_container_width=True)
-
-        except Exception as e:
-            st.error(f"Evaluasi ulang gagal: {e}")
-
-    a, b = st.columns(2)
-    a.metric("Total Kandidat", len(df))
-    b.metric(
-        "Jumlah Lolos Administrasi",
-        int((~df["Flag_Gugur"].astype(bool)).sum())
-    )
-
-    # ===== EDITOR BOBOT PRIORITAS =====
-    st.divider()
-    st.subheader("🛠️ Editor Bobot Prioritas FDSS")
-
-    file_config = os.path.join(folder, "rules_config.json")
-
-    with open(file_config, "r", encoding="utf-8") as f:
-        config = json.load(f)
-
-    bobot = config["bobot_prioritas_umum"]
-
-    with st.form("form_editor_bobot"):
-        st.write("Ubah nilai bobot prioritas:")
-
-        col1, col2, col3 = st.columns(3)
-
-        with col1:
-            p1 = st.number_input("Bobot P1", 0, 100, int(bobot["P1"]))
-            p2 = st.number_input("Bobot P2", 0, 100, int(bobot["P2"]))
-
-        with col2:
-            p3 = st.number_input("Bobot P3", 0, 100, int(bobot["P3"]))
-            p4 = st.number_input("Bobot P4", 0, 100, int(bobot["P4"]))
-
-        with col3:
-            p5 = st.number_input("Bobot P5", 0, 100, int(bobot["P5"]))
-            p6 = st.number_input("Bobot P6", 0, 100, int(bobot["P6"]))
-
-        simpan_bobot = st.form_submit_button("💾 Simpan Konfigurasi")
-
-    if simpan_bobot:
-        config["bobot_prioritas_umum"] = {
-            "P1": p1,
-            "P2": p2,
-            "P3": p3,
-            "P4": p4,
-            "P5": p5,
-            "P6": p6
-        }
-
-        config["last_updated"] = datetime.now().strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
-
-        folder_aman = os.path.join(
-            folder, "05_SISTEM_UPDATE_AMAN"
-        )
-        os.makedirs(folder_aman, exist_ok=True)
-
-        waktu_backup = datetime.now().strftime("%Y%m%d_%H%M%S")
-        file_backup_config = os.path.join(
-            folder_aman,
-            f"rules_config_backup_{waktu_backup}.json"
-        )
-
-        with open(file_config, "r", encoding="utf-8") as sumber:
-            config_lama = json.load(sumber)
-
-        with open(file_backup_config, "w", encoding="utf-8") as tujuan:
-            json.dump(
-                config_lama,
-                tujuan,
-                indent=4,
-                ensure_ascii=False
-            )
-
-        with open(file_config, "w", encoding="utf-8") as f:
-            json.dump(
-                config,
-                f,
-                indent=4,
-                ensure_ascii=False
-            )
-
-        st.success("Konfigurasi berhasil disimpan dan backup otomatis dibuat.")
-        st.rerun()
-
-    st.caption("Konfigurasi aktif saat ini:")
-    st.json(config)
-
-    # ===== DATA HASIL PENILAIAN =====
-    st.divider()
-    st.subheader("📋 Data Hasil Penilaian")
-
-    df_admin = df.sort_values(
-        by="Peringkat",
-        ascending=True,
-        na_position="last"
-    )
-
-    st.dataframe(df_admin, use_container_width=True)
-
-    # ===== BACKUP DATABASE =====
-    st.divider()
-    st.subheader("💾 Backup Database")
-
-    if st.button("Buat Backup Database"):
-        hasil_backup = backup_database()
-        st.session_state["file_backup"] = hasil_backup
-        st.success("Backup database berhasil dibuat!")
-
-    if st.session_state.get("file_backup") and os.path.exists(
-        st.session_state["file_backup"]
-    ):
-        with open(st.session_state["file_backup"], "rb") as file:
-            st.download_button(
-                label="⬇️ Download Backup Database",
-                data=file.read(),
-                file_name=os.path.basename(
-                    st.session_state["file_backup"]
-                ),
-                mime="application/octet-stream"
-            )
-
-    # ===== RIWAYAT AKTIVITAS =====
-    st.divider()
-    st.subheader("📜 Riwayat Aktivitas Sistem")
-
-    conn = sqlite3.connect(db_path)
-
-    df_audit = pd.read_sql_query(
-        """
-        SELECT waktu, aktivitas, pengguna, keterangan
-        FROM audit_trail
-        ORDER BY id DESC
-        """,
-        conn
-    )
-
-    conn.close()
-
-    if not df_audit.empty:
-        st.dataframe(df_audit, use_container_width=True)
-    else:
-        st.info("Belum ada riwayat aktivitas.")
-
-    # ===== PENERBITAN SK =====
-    st.divider()
-    st.subheader("📜 Penerbitan SK Penerima KIP Kuliah")
-
-    kuota_sk = st.number_input(
-        "Jumlah penerima yang ditetapkan",
-        min_value=1,
-        value=20,
-        step=1,
-        key="kuota_sk"
-    )
-
-    kandidat_sk = df[
-        df["Flag_Gugur"].astype(bool) == False
-    ].sort_values(
-        ["Indeks_Fuzzy", "Skor_Pakar"],
-        ascending=[False, False]
-    ).head(int(kuota_sk)).copy()
-
-    st.dataframe(
-        kandidat_sk[
-            [
-                "No_Pendaftaran",
-                "Indeks_Fuzzy",
-                "Kategori_Fuzzy",
-                "Peringkat"
-            ]
-        ],
-        use_container_width=True,
-        hide_index=True
-    )
-
-    nomor_sk = st.text_input("Nomor SK Penetapan")
-
-    if st.button("Terbitkan SK Penerima"):
-        if not nomor_sk.strip():
-            st.warning("Nomor SK wajib diisi.")
-        elif kandidat_sk.empty:
-            st.warning("Tidak ada kandidat untuk ditetapkan.")
         else:
-            conn = sqlite3.connect(db_path)
+            st.dataframe(
+                calon,
+                use_container_width=True,
+                hide_index=True
+            )
 
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS penetapan_final (
-                    No_Pendaftaran TEXT PRIMARY KEY,
-                    Nomor_SK TEXT,
-                    Indeks_Fuzzy REAL,
-                    Kategori_Fuzzy TEXT,
-                    Peringkat INTEGER,
-                    Tanggal_Penetapan TEXT
+            with st.form("form_sk"):
+                nomor_sk = st.text_input("Nomor SK")
+                tanggal_sk = st.date_input("Tanggal SK")
+                nomor_dipilih = st.multiselect(
+                    "Pilih Nomor Pendaftaran yang ditetapkan",
+                    calon["No_Pendaftaran"].astype(str).tolist()
                 )
-            """)
 
-            conn.execute(
-                "DELETE FROM penetapan_final"
+                terbitkan_sk = st.form_submit_button(
+                    "Terbitkan Penetapan"
+                )
+
+            if terbitkan_sk:
+                if not nomor_sk.strip() or not nomor_dipilih:
+                    st.error(
+                        "Nomor SK dan minimal satu kandidat wajib dipilih."
+                    )
+                else:
+                    data_final = calon[
+                        calon["No_Pendaftaran"].astype(str).isin(
+                            nomor_dipilih
+                        )
+                    ]
+
+                    conn = koneksi_db()
+
+                    for _, row in data_final.iterrows():
+                        conn.execute("""
+                            INSERT OR REPLACE INTO penetapan_final (
+                                No_Pendaftaran, Nama_Siswa,
+                                Indeks_Fuzzy, Kategori_Fuzzy,
+                                Peringkat, Nomor_SK,
+                                Tanggal_SK, waktu_penetapan
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        """, (
+                            row["No_Pendaftaran"],
+                            row["Nama_Siswa"],
+                            row["Indeks_Fuzzy"],
+                            row["Kategori_Fuzzy"],
+                            row["Peringkat"],
+                            nomor_sk.strip(),
+                            str(tanggal_sk),
+                            waktu_sekarang()
+                        ))
+
+                    conn.commit()
+                    conn.close()
+
+                    simpan_audit(
+                        "Penerbitan SK",
+                        "Admin",
+                        f"SK {nomor_sk}; {len(data_final)} penerima."
+                    )
+
+                    st.success(
+                        "Penetapan akhir berhasil disimpan ke database."
+                    )
+
+            st.divider()
+            st.subheader("Daftar Penetapan Final")
+
+            conn = koneksi_db()
+            final = pd.read_sql_query(
+                "SELECT * FROM penetapan_final ORDER BY Peringkat ASC",
+                conn
             )
-
-            kandidat_sk["Nomor_SK"] = nomor_sk.strip()
-            kandidat_sk["Tanggal_Penetapan"] = (
-                datetime.now().strftime("%Y-%m-%d")
-            )
-
-            kandidat_sk[
-                [
-                    "No_Pendaftaran",
-                    "Nomor_SK",
-                    "Indeks_Fuzzy",
-                    "Kategori_Fuzzy",
-                    "Peringkat",
-                    "Tanggal_Penetapan"
-                ]
-            ].to_sql(
-                "penetapan_final",
-                conn,
-                if_exists="append",
-                index=False
-            )
-
-            conn.commit()
             conn.close()
 
-            st.success(
-                f"SK {nomor_sk} berhasil diterbitkan untuk "
-                f"{len(kandidat_sk)} kandidat."
-            )
-
-# ===== FOOTER =====
-st.divider()
-st.caption(
-    "FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS")
-
-# =====================================================
-# ANALISIS SENSITIVITAS
-# =====================================================
-
-st.markdown("---")
-st.header("📊 Analisis Sensitivitas")
-
-st.subheader("Perbandingan Korelasi Peringkat")
-st.dataframe(ringkasan_spearman, use_container_width=True)
-
-st.subheader("Perubahan Peringkat Setiap Kandidat")
-st.dataframe(
-    perbandingan_sensitivitas,
-    use_container_width=True
-)
-
-st.subheader("Top 10 Setiap Skenario")
-
-tab1, tab2, tab3 = st.tabs([
-    "Baseline",
-    "Afirmasi Ekonomi",
-    "Afirmasi Wilayah Terpencil"
-])
-
-with tab1:
-    st.dataframe(
-        hasil_baseline[hasil_baseline["Peringkat"] <= 10]
-        .sort_values("Peringkat"),
-        use_container_width=True
-    )
-
-with tab2:
-    st.dataframe(
-        hasil_ekonomi[hasil_ekonomi["Peringkat"] <= 10]
-        .sort_values("Peringkat"),
-        use_container_width=True
-    )
-
-with tab3:
-    st.dataframe(
-        hasil_jarak[hasil_jarak["Peringkat"] <= 10]
-        .sort_values("Peringkat"),
-        use_container_width=True
-    )
+            if not final.empty:
+                st.dataframe(
+                    final,
+                    use_container_width=True,
+                    hide_index=True
+                )
 
 
-# =====================================================
-# PERBANDINGAN METODE FDSS DAN SAW
-# =====================================================
+# =========================================================
+# 11. INFORMASI SISTEM
+# =========================================================
 
-st.markdown("---")
-st.header("📊 Perbandingan Metode FDSS vs SAW")
-
-top10_fdss = (
-    hasil_baseline[hasil_baseline["Peringkat"] <= 10]
-    .sort_values("Peringkat")
-)
-
-top10_saw = (
-    hasil_saw[hasil_saw["Peringkat_SAW"] <= 10]
-    .sort_values("Peringkat_SAW")
-)
-
-tab_fdss, tab_saw = st.tabs(["Top 10 FDSS", "Top 10 SAW"])
-
-with tab_fdss:
-    st.dataframe(top10_fdss, use_container_width=True)
-
-with tab_saw:
-    st.dataframe(top10_saw, use_container_width=True)
-
-# =====================================================
-# ANALISIS PERUBAHAN PERINGKAT FDSS VS SAW
-# =====================================================
-
-perbandingan_fdss_saw = hasil_baseline[
-    ["No_Pendaftaran", "Nama Siswa", "Peringkat"]
-].merge(
-    hasil_saw[["No_Pendaftaran", "Peringkat_SAW"]],
-    on="No_Pendaftaran"
-)
-
-perbandingan_fdss_saw["Perubahan_Peringkat"] = (
-    perbandingan_fdss_saw["Peringkat_SAW"]
-    - perbandingan_fdss_saw["Peringkat"]
-)
-
-perbandingan_fdss_saw = perbandingan_fdss_saw.dropna(
-    subset=["Peringkat", "Peringkat_SAW"]
-).sort_values("Perubahan_Peringkat", key=abs, ascending=False)
-
-st.subheader("Perubahan Peringkat Kandidat")
-st.dataframe(
-    perbandingan_fdss_saw,
-    use_container_width=True
-)
-# ===== UJI ENGINE FDSS =====
-hasil_uji = evaluasi_dataframe(df_mentah.copy(), rules_config)
-
-st.success("Engine FDSS berhasil dijalankan.")
-
-st.write("Jumlah data:", len(hasil_uji))
-st.write("Jumlah kandidat gugur:", int(hasil_uji["Flag_Gugur"].sum()))
-st.write("Jumlah kandidat lolos:", int((~hasil_uji["Flag_Gugur"]).sum()))
-
-st.dataframe(
-    hasil_uji[
-        ["No_Pendaftaran", "Indeks_Fuzzy", "Skor_Pakar",
-         "Kategori_Fuzzy", "Peringkat"]
-    ].head(10),
-    use_container_width=True
-)
-# =====================================================
-# IDENTIFIKASI RANK REVERSAL
-# =====================================================
-
-data_rank = perbandingan_fdss_saw.dropna(
-    subset=["Peringkat", "Peringkat_SAW"]
-).reset_index(drop=True)
-
-rank_reversal = []
-
-for i in range(len(data_rank)):
-    for j in range(i + 1, len(data_rank)):
-        a = data_rank.iloc[i]
-        b = data_rank.iloc[j]
-
-        if (
-            (a["Peringkat"] - b["Peringkat"])
-            * (a["Peringkat_SAW"] - b["Peringkat_SAW"]) < 0
-        ):
-            rank_reversal.append({
-                "Kandidat_A": a["Nama Siswa"],
-                "Rank_FDSS_A": a["Peringkat"],
-                "Rank_SAW_A": a["Peringkat_SAW"],
-                "Kandidat_B": b["Nama Siswa"],
-                "Rank_FDSS_B": b["Peringkat"],
-                "Rank_SAW_B": b["Peringkat_SAW"]
-            })
-
-df_rank_reversal = pd.DataFrame(rank_reversal)
-
-st.subheader("Identifikasi Rank Reversal")
-st.write("Jumlah pasangan kandidat yang bertukar urutan:",
-         len(df_rank_reversal))
-
-if not df_rank_reversal.empty:
-    st.dataframe(df_rank_reversal.head(10), use_container_width=True)
-else:
-    st.info("Tidak ditemukan rank reversal pada hasil perbandingan.")
+st.sidebar.divider()
+st.sidebar.caption("Informasi Sistem")
+st.sidebar.caption(f"Versi aturan: {rules_config.get('version', '-')}")
+st.sidebar.caption(f"Terakhir diperbarui: {rules_config.get('last_updated', '-')}")
