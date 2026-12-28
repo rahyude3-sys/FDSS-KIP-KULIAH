@@ -853,15 +853,15 @@ elif portal == "Admin":
 
         st.divider()
        
-        st.header("📊 Perbandingan Metode FDSS vs SAW")
+                st.header("📊 Perbandingan Metode FDSS vs SAW")
 
-    top10_fdss = hasil_baseline[
-    hasil_baseline["Peringkat"] <= 10
-].sort_values("Peringkat")
+        top10_fdss = hasil_baseline[
+            hasil_baseline["Peringkat"] <= 10
+        ].sort_values("Peringkat")
 
-top10_saw = hasil_saw[
-    hasil_saw["Peringkat_SAW"] <= 10
-].sort_values("Peringkat_SAW")
+        top10_saw = hasil_saw[
+            hasil_saw["Peringkat_SAW"] <= 10
+        ].sort_values("Peringkat_SAW")
 
 kolom_nama = "Nama Siswa" if "Nama Siswa" in hasil_baseline.columns else "No_Pendaftaran"
 
