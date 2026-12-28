@@ -23,6 +23,7 @@ folder = os.path.dirname(__file__)
 config_path = os.path.join(folder, "rules_config.json")
 with open(config_path, "r", encoding="utf-8") as f:
     rules_config = json.load(f)
+    
 # ===== TEMA BIRU LANGIT =====
 st.markdown("""
 <style>
@@ -107,43 +108,29 @@ df.columns = df.columns.str.strip()
 file_mentah = os.path.join(folder, "Data_Pendaftar_KIP_Bersih.xlsx")
 df_mentah = pd.read_excel(file_mentah)
 df_mentah.columns = df_mentah.columns.str.strip()
+
 # ===== PROFILING DAN CLEANING DATA =====
 
-def cleaning_data(data):
-    data = data.copy()
-    data.columns = data.columns.str.strip()
+jumlah_nan_awal = df_mentah.isna().sum().sum()
 
-    # Kolom kategori yang diseragamkan menjadi huruf kecil
-    kolom_kategori = [
-        "Aktif DTSEN",
-        "Desil DTSEN",
-        "Pekerjaan Ayah",
-        "Pekerjaan Ibu",
-        "Kepemilikan Rumah",
-        "Sumber Listrik",
-        "Sumber Air",
-        "MCK",
-        "Prestasi Siswa"
-    ]
+df_mentah = cleaning_data(df_mentah)
 
-    for kolom in data.select_dtypes(include=["object"]).columns:
-        data[kolom] = (
-            data[kolom]
-            .fillna("Tidak Diketahui")
-            .astype(str)
-            .str.strip()
-            .str.replace(r"\s+", " ", regex=True)
-        )
-        data[kolom] = data[kolom].replace(
-            "", "Tidak Diketahui"
-        )
+jumlah_nan_akhir = df_mentah.isna().sum().sum()
 
-    for kolom in kolom_kategori:
-        if kolom in data.columns:
-            data[kolom] = data[kolom].str.lower()
+st.write("### Profiling Data")
+col1, col2 = st.columns(2)
 
-    return data
+with col1:
+    st.metric(
+        "Jumlah Data Kosong Sebelum Cleaning",
+        int(jumlah_nan_awal)
+    )
 
+with col2:
+    st.metric(
+        "Jumlah Data Kosong Setelah Cleaning",
+        int(jumlah_nan_akhir)
+    )
 # Menghitung jumlah nilai kosong sebelum cleaning
 jumlah_nan_awal = df_mentah.isna().sum().sum()
 st.write("### Profiling Data")
