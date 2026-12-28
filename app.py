@@ -538,7 +538,7 @@ elif portal == "Pendaftar":
 
         conn.commit()
 
-                if cursor.rowcount > 0:
+    if cursor.rowcount > 0:
             data_db = pd.read_sql_query(
                 "SELECT * FROM data_kandidat WHERE No_Pendaftaran=?",
                 conn,
