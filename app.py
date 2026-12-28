@@ -107,11 +107,66 @@ df.columns = df.columns.str.strip()
 file_mentah = os.path.join(folder, "Data_Pendaftar_KIP_Bersih.xlsx")
 df_mentah = pd.read_excel(file_mentah)
 df_mentah.columns = df_mentah.columns.str.strip()
+# ===== PROFILING DAN CLEANING DATA =====
+
+def cleaning_data(data):
+    data = data.copy()
+    data.columns = data.columns.str.strip()
+
+    # Kolom kategori yang diseragamkan menjadi huruf kecil
+    kolom_kategori = [
+        "Aktif DTSEN",
+        "Desil DTSEN",
+        "Pekerjaan Ayah",
+        "Pekerjaan Ibu",
+        "Kepemilikan Rumah",
+        "Sumber Listrik",
+        "Sumber Air",
+        "MCK",
+        "Prestasi Siswa"
+    ]
+
+    for kolom in data.select_dtypes(include=["object"]).columns:
+        data[kolom] = (
+            data[kolom]
+            .fillna("Tidak Diketahui")
+            .astype(str)
+            .str.strip()
+            .str.replace(r"\s+", " ", regex=True)
+        )
+        data[kolom] = data[kolom].replace(
+            "", "Tidak Diketahui"
+        )
+
+    for kolom in kolom_kategori:
+        if kolom in data.columns:
+            data[kolom] = data[kolom].str.lower()
+
+    return data
+
+# Menghitung jumlah nilai kosong sebelum cleaning
+jumlah_nan_awal = df_mentah.isna().sum().sum()
+st.write("### Profiling Data")
+col1, col2 = st.columns(2)
+
+with col1:
+    st.metric("Jumlah Data Kosong Sebelum Cleaning", int(jumlah_nan_awal))
+
+with col2:
+    st.metric("Jumlah Data Kosong Setelah Cleaning", int(jumlah_nan_akhir))
+
+# Membersihkan dataset
+df_mentah = cleaning_data(df_mentah)
+
+# Menghitung jumlah nilai kosong setelah cleaning
+jumlah_nan_akhir = df_mentah.isna().sum().sum()
+
 # ===== MENAMBAHKAN KRITERIA JARAK =====
 if "Jarak Pusat Kota (KM)" not in df_mentah.columns:
     df_mentah["Jarak Pusat Kota (KM)"] = (
         pd.Series(range(len(df_mentah))) % 60
     ) + 1
+    
 # ===== ANALISIS SENSITIVITAS =====
 hasil_baseline, hasil_ekonomi, hasil_jarak = analisis_sensitivitas(
     df_mentah, rules_config
