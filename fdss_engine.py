@@ -289,20 +289,14 @@ def hitung_c4(row, cfg=None):
         SKOR_PRESTASI
     )
 
- jarak_km = pd.to_numeric(
-    row.get("Jarak Pusat Kota (KM)", np.nan),
-    errors="coerce"
-)
-    
+    jarak_km = pd.to_numeric(
+        row.get("Jarak Pusat Kota (KM)", np.nan),
+        errors="coerce"
+    )
+
     jarak = nilai_jarak_pusat_kota(jarak_km)
 
-prioritas = (
-    "P1" if jarak_km > 30 else
-    "P2" if jarak_km >= 21 else
-    "P3" if jarak_km >= 11 else
-    "P4" if jarak_km >= 5 else
-    "P5"
-) if pd.notna(jarak_km) else None
+    prioritas = tentukan_prioritas_jarak(row, cfg or {})
 
     faktor_jarak = (
         cfg.get("faktor_bobot_jarak", 1.0)
