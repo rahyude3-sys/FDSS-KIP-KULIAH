@@ -109,8 +109,9 @@ df_mentah = pd.read_excel(file_mentah)
 df_mentah.columns = df_mentah.columns.str.strip()
 # ===== MENAMBAHKAN KRITERIA JARAK =====
 if "Jarak Pusat Kota (KM)" not in df_mentah.columns:
-    df_mentah["Jarak Pusat Kota (KM)"] = 10
-
+    df_mentah["Jarak Pusat Kota (KM)"] = (
+        pd.Series(range(len(df_mentah))) % 60
+    ) + 1
 # ===== ANALISIS SENSITIVITAS =====
 hasil_baseline, hasil_ekonomi, hasil_jarak = analisis_sensitivitas(
     df_mentah, rules_config
