@@ -227,6 +227,38 @@ def siapkan_database():
             keterangan TEXT
         )
     """)
+        # Menambahkan kolom profil ekonomi dan tempat tinggal
+    kolom_profil = {
+        "Aktif_DTSEN": "TEXT",
+        "Desil_DTSEN": "TEXT",
+        "No_KIP": "TEXT",
+        "No_KKS": "TEXT",
+        "Pekerjaan_Ayah": "TEXT",
+        "Pekerjaan_Ibu": "TEXT",
+        "Penghasilan_Ayah": "TEXT",
+        "Penghasilan_Ibu": "TEXT",
+        "Kepemilikan_Rumah": "TEXT",
+        "Sumber_Listrik": "TEXT",
+        "Luas_Tanah": "TEXT",
+        "Luas_Bangunan": "TEXT",
+        "Sumber_Air": "TEXT",
+        "MCK": "TEXT",
+        "Jumlah_Tanggungan": "TEXT",
+        "Prestasi_Siswa": "TEXT",
+        "Jarak_Pusat_Kota_KM": "REAL"
+    }
+
+    kolom_ada = [
+        row[1] for row in cursor.execute(
+            "PRAGMA table_info(data_kandidat)"
+        ).fetchall()
+    ]
+
+    for nama_kolom, tipe in kolom_profil.items():
+        if nama_kolom not in kolom_ada:
+            cursor.execute(
+                f"ALTER TABLE data_kandidat ADD COLUMN {nama_kolom} {tipe}"
+            )
 
     conn.commit()
     conn.close()
@@ -450,7 +482,73 @@ elif portal == "Pendaftar":
             finally:
                 conn.close()
 
+    st.divider()
+    st.subheader("📋 Pembaruan Data Ekonomi dan Tempat Tinggal")
 
+    with st.form("form_update_profil"):
+        nomor_update = st.text_input("Nomor Pendaftaran untuk Pembaruan")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            aktif_dtsen = st.selectbox("Aktif DTSEN", ["Ya", "Tidak"])
+            desil = st.selectbox("Desil DTSEN", ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"])
+            no_kip = st.text_input("Nomor KIP")
+            no_kks = st.text_input("Nomor KKS")
+            pekerjaan_ayah = st.text_input("Pekerjaan Ayah")
+            pekerjaan_ibu = st.text_input("Pekerjaan Ibu")
+            penghasilan_ayah = st.text_input("Penghasilan Ayah")
+            penghasilan_ibu = st.text_input("Penghasilan Ibu")
+
+        with col2:
+            rumah = st.text_input("Kepemilikan Rumah")
+            listrik = st.text_input("Sumber Listrik")
+            luas_tanah = st.text_input("Luas Tanah")
+            luas_bangunan = st.text_input("Luas Bangunan")
+            air = st.text_input("Sumber Air")
+            mck = st.text_input("MCK")
+            tanggungan = st.text_input("Jumlah Tanggungan")
+            prestasi = st.text_input("Prestasi Siswa")
+            jarak = st.number_input("Jarak Pusat Kota (KM)", min_value=1.0, max_value=60.0, value=1.0)
+
+        simpan_profil = st.form_submit_button("Simpan Pembaruan Profil")
+
+    if simpan_profil:
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            UPDATE data_kandidat SET
+                Aktif_DTSEN=?, Desil_DTSEN=?, No_KIP=?, No_KKS=?,
+                Pekerjaan_Ayah=?, Pekerjaan_Ibu=?,
+                Penghasilan_Ayah=?, Penghasilan_Ibu=?,
+                Kepemilikan_Rumah=?, Sumber_Listrik=?,
+                Luas_Tanah=?, Luas_Bangunan=?, Sumber_Air=?,
+                MCK=?, Jumlah_Tanggungan=?, Prestasi_Siswa=?,
+                Jarak_Pusat_Kota_KM=?
+            WHERE No_Pendaftaran=?
+        """, (
+            aktif_dtsen, desil, no_kip, no_kks,
+            pekerjaan_ayah, pekerjaan_ibu,
+            penghasilan_ayah, penghasilan_ibu,
+            rumah, listrik, luas_tanah, luas_bangunan,
+            air, mck, tanggungan, prestasi, jarak,
+            nomor_update.strip()
+        ))
+
+        conn.commit()
+
+        if cursor.rowcount > 0:
+            simpan_audit(
+                "PEMBARUAN PROFIL",
+                nomor_update.strip(),
+                "Pendaftar memperbarui data ekonomi dan tempat tinggal."
+            )
+            st.success("Profil berhasil diperbarui.")
+        else:
+            st.error("Nomor pendaftaran tidak ditemukan.")
+
+        conn.close()
 # ===== PORTAL OPERATOR =====
 elif portal == "Operator":
     st.header("🧑‍💻 Portal Operator")
