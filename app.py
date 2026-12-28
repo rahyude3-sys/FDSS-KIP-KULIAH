@@ -800,7 +800,44 @@ if st.button("🚀 Jalankan Evaluasi Ulang", key="batch_reevaluation"):
         st.error(f"Evaluasi ulang gagal: {e}")
 elif portal == "Admin":
     st.header("⚙️ Portal Administrator")
+   
+# ===== PORTAL ADMIN =====
+elif portal == "Admin":
+    st.header("⚙️ Portal Administrator")
     st.write("Pengelolaan konfigurasi dan data sistem FDSS.")
+
+    # ===== BATCH RE-EVALUATION =====
+    st.divider()
+    st.subheader("🔄 Batch Re-Evaluation")
+    st.write(
+        "Hitung ulang seluruh pendaftar menggunakan aturan FDSS terbaru."
+    )
+
+    if st.button("🚀 Jalankan Evaluasi Ulang", key="batch_reevaluation"):
+        try:
+            with open(
+                os.path.join(folder, "rules_config.json"),
+                "r",
+                encoding="utf-8"
+            ) as f:
+                cfg_batch = json.load(f)
+
+            hasil_baru = evaluasi_dataframe(
+                df_mentah.copy(),
+                cfg_batch
+            )
+
+            hasil_baru.to_csv(file_data, index=False)
+            df = hasil_baru
+
+            st.success(
+                f"Evaluasi ulang berhasil! "
+                f"{len(hasil_baru)} data telah dihitung ulang."
+            )
+            st.dataframe(hasil_baru, use_container_width=True)
+
+        except Exception as e:
+            st.error(f"Evaluasi ulang gagal: {e}")
 
     a, b = st.columns(2)
     a.metric("Total Kandidat", len(df))
