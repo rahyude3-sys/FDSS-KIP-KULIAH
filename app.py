@@ -731,12 +731,7 @@ elif portal == "Admin":
                 use_container_width=True,
                 hide_index=True
             )
-            st.rerun()
-
-            
-
-
-
+           
         except Exception as e:
             st.error(f"Evaluasi ulang gagal: {e}")
 
