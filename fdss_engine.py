@@ -549,15 +549,31 @@ def ringkasan_sensitivitas(baseline, ekonomi, jarak):
 
     hasil = hasil.dropna().copy()
 
-    rho_ekonomi = hasil["Rank_Baseline"].rank().corr(
-        hasil["Rank_Ekonomi"].rank(),
-        method="pearson"
+    
+    from math import sqrt
+
+    def hitung_spearman(kolom_a, kolom_b):
+        rank_a = hasil[kolom_a].rank().to_numpy()
+        rank_b = hasil[kolom_b].rank().to_numpy()
+
+        selisih = rank_a - rank_b
+        n = len(hasil)
+
+        if n < 2:
+            return float("nan")
+
+        jumlah_kuadrat = sum(d ** 2 for d in selisih)
+
+        return 1 - (6 * jumlah_kuadrat) / (n * (n ** 2 - 1))
+
+    rho_ekonomi = hitung_spearman(
+        "Rank_Baseline", "Rank_Ekonomi"
     )
 
-    rho_jarak = hasil["Rank_Baseline"].rank().corr(
-        hasil["Rank_Jarak"].rank(),
-        method="pearson"
+    rho_jarak = hitung_spearman(
+        "Rank_Baseline", "Rank_Jarak"
     )
+
 
     hasil["Perubahan_Ekonomi"] = (
         hasil["Rank_Ekonomi"] - hasil["Rank_Baseline"]
