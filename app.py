@@ -775,29 +775,6 @@ elif portal == "Operator":
         st.success(
             f"{len(calon_simpan)} kandidat berhasil disimpan ke tabel calon_penerima."
         )
-
-# ===== PORTAL ADMIN =====
-# ===== BATCH RE-EVALUATION =====
-st.subheader("🔄 Batch Re-Evaluation")
-st.write("Hitung ulang seluruh 80 pendaftar menggunakan aturan FDSS terbaru.")
-
-if st.button("🚀 Jalankan Evaluasi Ulang", key="batch_reevaluation"):
-    try:
-        with open(os.path.join(folder, "rules_config.json"), "r", encoding="utf-8") as f:
-            cfg_batch = json.load(f)
-
-        hasil_baru = evaluasi_dataframe(df_mentah.copy(), cfg_batch)
-
-        hasil_baru.to_csv(file_data, index=False)
-        df = hasil_baru
-
-        st.success(f"Evaluasi ulang berhasil! {len(hasil_baru)} data telah dihitung ulang.")
-        st.dataframe(hasil_baru, use_container_width=True)
-
-    except Exception as e:
-        st.error(f"Evaluasi ulang gagal: {e}")
-elif portal == "Admin":
-    st.header("⚙️ Portal Administrator")
    
 # ===== PORTAL ADMIN =====
 elif portal == "Admin":
