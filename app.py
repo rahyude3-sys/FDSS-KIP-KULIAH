@@ -16,6 +16,25 @@ import re
 from datetime import datetime
 import matplotlib.pyplot as plt
 
+def cleaning_data(data):
+    data = data.copy()
+
+    # Rapikan nama kolom
+    data.columns = data.columns.astype(str).str.strip()
+
+    # Rapikan teks dan ganti nilai kosong
+    for kolom in data.select_dtypes(include=["object"]).columns:
+        data[kolom] = (
+            data[kolom]
+            .astype("string")
+            .str.strip()
+            .replace("", pd.NA)
+            .fillna("Tidak Diketahui")
+        )
+
+    return data
+
+
 # =====================================================
 # KONFIGURASI DASAR
 # =====================================================
