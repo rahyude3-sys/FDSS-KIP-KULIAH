@@ -1,5 +1,6 @@
 
 import itertools
+import re
 import numpy as np
 import pandas as pd
 
@@ -10,19 +11,53 @@ import pandas as pd
 
 def triangular_mf(x, a, b, c):
     x = np.asarray(x, dtype=float)
-    kiri = np.clip((x - a) / (b - a), 0, 1)
-    kanan = np.clip((c - x) / (c - b), 0, 1)
+
+    kiri = np.zeros_like(x, dtype=float)
+    kanan = np.zeros_like(x, dtype=float)
+
+    if b != a:
+        kiri = np.clip((x - a) / (b - a), 0, 1)
+
+    if c != b:
+        kanan = np.clip((c - x) / (c - b), 0, 1)
+
     hasil = np.minimum(kiri, kanan)
     return float(hasil) if hasil.ndim == 0 else hasil
 
 
 def trapezoidal_mf(x, a, b, c, d):
     x = np.asarray(x, dtype=float)
-    kiri = np.clip((x - a) / (b - a), 0, 1)
-    kanan = np.clip((d - x) / (d - c), 0, 1)
+
+    kiri = np.zeros_like(x, dtype=float)
+    kanan = np.zeros_like(x, dtype=float)
+
+    if b != a:
+        kiri = np.clip((x - a) / (b - a), 0, 1)
+    else:
+        kiri = np.where(x >= b, 1.0, 0.0)
+
+    if d != c:
+        kanan = np.clip((d - x) / (d - c), 0, 1)
+    else:
+        kanan = np.where(x <= c, 1.0, 0.0)
+
     hasil = np.minimum(kiri, kanan)
     return float(hasil) if hasil.ndim == 0 else hasil
 
+
+def _angka(nilai, default=np.nan):
+    hasil = pd.to_numeric(
+        pd.Series([nilai]), errors="coerce"
+    ).iloc[0]
+
+    return default if pd.isna(hasil) else float(hasil)
+
+
+def _teks(nilai):
+    if pd.isna(nilai):
+        return ""
+
+    return str(nilai).strip()
 
 
 # =========================================================
@@ -32,16 +67,20 @@ def trapezoidal_mf(x, a, b, c, d):
 def hitung_c1(row, cfg):
     bobot = cfg["bobot_khusus"]
 
-    aktif = str(row.get("Aktif DTSEN", "")).strip().lower() == "aktif"
+    aktif_text = _teks(row.get("Aktif DTSEN", "")).lower()
+    aktif = aktif_text in ["aktif", "ya", "iya", "1", "true"]
 
-    kip = str(row.get("No. KIP", "")).strip() in [
-        "-", "", "Tidak Diketahui", "nan"
-    ]
-    kks = str(row.get("No. KKS", "")).strip() in [
-        "-", "", "Tidak Diketahui", "nan"
-    ]
+    def kartu_tidak_ada(nilai):
+        teks = _teks(nilai).lower()
+        return teks in [
+            "", "-", "tidak diketahui", "nan",
+            "none", "null", "tidak ada"
+        ]
 
-    desil_text = str(row.get("Desil DTSEN", ""))
+    kip = kartu_tidak_ada(row.get("No. KIP", ""))
+    kks = kartu_tidak_ada(row.get("No. KKS", ""))
+
+    desil_text = _teks(row.get("Desil DTSEN", ""))
 
     angka = pd.to_numeric(
         pd.Series([desil_text]).str.extract(r"(\d+)")[0],
@@ -50,15 +89,29 @@ def hitung_c1(row, cfg):
 
     desil = int(angka) if pd.notna(angka) else 0
 
-    faktor_kartu = cfg.get("faktor_bobot_kartu", 1.0)
+    faktor_kartu = float(cfg.get("faktor_bobot_kartu", 1.0))
 
-    skor_dtsen = bobot["aktif_dtsen"] if aktif else 0
-    skor_kip = bobot["no_kip"] * faktor_kartu if kip else 0
-    skor_kks = bobot["no_kks"] * faktor_kartu if kks else 0
-    skor_desil = bobot["desil"].get(str(desil), 0)
+    skor_dtsen = float(bobot["aktif_dtsen"]) if aktif else 0.0
+    skor_kip = float(bobot["no_kip"]) * faktor_kartu if kip else 0.0
+    skor_kks = float(bobot["no_kks"]) * faktor_kartu if kks else 0.0
+    skor_desil = float(bobot["desil"].get(str(desil), 0))
 
     skor = skor_dtsen + skor_kip + skor_kks + skor_desil
-    indeks = skor / 450
+
+    # Batas maksimum dihitung dari konfigurasi aktif.
+    maksimum_desil = max(
+        [float(v) for v in bobot["desil"].values()] + [0.0]
+    )
+
+    skor_maksimum = (
+        float(bobot["aktif_dtsen"])
+        + float(bobot["no_kip"]) * faktor_kartu
+        + float(bobot["no_kks"]) * faktor_kartu
+        + maksimum_desil
+    )
+
+    indeks = skor / skor_maksimum if skor_maksimum > 0 else 0.0
+    indeks = float(np.clip(indeks, 0, 1))
 
     return {
         "Skor_DTSEN": skor_dtsen,
@@ -73,7 +126,7 @@ def hitung_c1(row, cfg):
 
 
 # =========================================================
-# PENILAIAN C2: 
+# PENILAIAN C2: KONDISI EKONOMI KELUARGA
 # =========================================================
 
 def nilai_pekerjaan(nilai):
@@ -101,12 +154,38 @@ def nilai_pekerjaan(nilai):
 
     return 50
 
-def hitung_c2(row, cfg=None):
-    pekerjaan_ayah = nilai_pekerjaan(row["Pekerjaan Ayah"])
-    pekerjaan_ibu = nilai_pekerjaan(row["Pekerjaan Ibu"])
 
-    penghasilan_ayah = nilai_penghasilan(row["Penghasilan Ayah"])
-    penghasilan_ibu = nilai_penghasilan(row["Penghasilan Ibu"])
+def nilai_penghasilan(nilai):
+    nilai = str(nilai).lower().strip()
+
+    if "tidak berpenghasilan" in nilai:
+        return 100
+    elif "< rp 1.000.000" in nilai:
+        return 90
+    elif "rp 1.000.000" in nilai and "rp 2.500.000" in nilai:
+        return 70
+    elif "rp 2.500.001" in nilai and "rp 4.000.000" in nilai:
+        return 40
+    elif "> rp 4.000.000" in nilai:
+        return 20
+
+    return 50
+
+
+def hitung_c2(row, cfg=None):
+    pekerjaan_ayah = nilai_pekerjaan(
+        row.get("Pekerjaan Ayah", "")
+    )
+    pekerjaan_ibu = nilai_pekerjaan(
+        row.get("Pekerjaan Ibu", "")
+    )
+
+    penghasilan_ayah = nilai_penghasilan(
+        row.get("Penghasilan Ayah", "")
+    )
+    penghasilan_ibu = nilai_penghasilan(
+        row.get("Penghasilan Ibu", "")
+    )
 
     skor_pekerjaan = (pekerjaan_ayah + pekerjaan_ibu) / 2
     skor_penghasilan = (penghasilan_ayah + penghasilan_ibu) / 2
@@ -129,22 +208,6 @@ def hitung_c2(row, cfg=None):
         "Skor_C2": skor,
         "Indeks_C2": skor / 100
     }
-
-def nilai_penghasilan(nilai):
-    nilai = str(nilai).lower().strip()
-
-    if "tidak berpenghasilan" in nilai:
-        return 100
-    elif "< rp 1.000.000" in nilai:
-        return 90
-    elif "rp 1.000.000" in nilai and "rp 2.500.000" in nilai:
-        return 70
-    elif "rp 2.500.001" in nilai and "rp 4.000.000" in nilai:
-        return 40
-    elif "> rp 4.000.000" in nilai:
-        return 20
-
-    return 50
 
 
 # =========================================================
@@ -198,22 +261,45 @@ SKOR_MCK = {
 
 
 def _cari_skor(nilai, aturan):
-    teks = str(nilai).strip().casefold()
+    teks = _teks(nilai).casefold()
+
     for kategori, skor in aturan.items():
         if teks == kategori.casefold():
-            return skor
+            return float(skor)
+
     return np.nan
 
 
 def hitung_c3(row):
-    rumah = _cari_skor(row["Kepemilikan Rumah"], SKOR_RUMAH)
-    listrik = _cari_skor(row["Sumber Listrik"], SKOR_LISTRIK)
-    tanah = _cari_skor(row["Luas Tanah"], SKOR_TANAH)
-    bangunan = _cari_skor(row["Luas Bangunan"], SKOR_BANGUNAN)
-    air = _cari_skor(row["Sumber Air"], SKOR_AIR)
-    mck = _cari_skor(row["MCK"], SKOR_MCK)
+    rumah = _cari_skor(
+        row.get("Kepemilikan Rumah", ""), SKOR_RUMAH
+    )
+    listrik = _cari_skor(
+        row.get("Sumber Listrik", ""), SKOR_LISTRIK
+    )
+    tanah = _cari_skor(
+        row.get("Luas Tanah", ""), SKOR_TANAH
+    )
+    bangunan = _cari_skor(
+        row.get("Luas Bangunan", ""), SKOR_BANGUNAN
+    )
+    air = _cari_skor(
+        row.get("Sumber Air", ""), SKOR_AIR
+    )
+    mck = _cari_skor(
+        row.get("MCK", ""), SKOR_MCK
+    )
 
-    skor = np.nanmean([rumah, listrik, tanah, bangunan, air, mck])
+    nilai = np.array(
+        [rumah, listrik, tanah, bangunan, air, mck],
+        dtype=float
+    )
+
+    valid = nilai[np.isfinite(nilai)]
+
+    # Jika semua data tempat tinggal kosong/tidak dikenal,
+    # gunakan nilai netral agar indeks tidak menjadi NaN.
+    skor = float(np.mean(valid)) if len(valid) else 50.0
 
     return {
         "Skor_Rumah": rumah,
@@ -225,8 +311,6 @@ def hitung_c3(row):
         "Skor_C3": skor,
         "Indeks_C3": skor / 100
     }
-
-
 
 
 # =========================================================
@@ -252,8 +336,61 @@ SKOR_JARAK = {
 }
 
 
+def nilai_jarak_pusat_kota(jarak, cfg=None):
+    if pd.isna(jarak):
+        return np.nan
+
+    jarak = float(jarak)
+
+    aturan_jarak = (
+        (cfg or {})
+        .get("kriteria_15_jarak_km", {})
+        .get("aturan", [])
+    )
+
+    for aturan in aturan_jarak:
+        kondisi = str(aturan.get("kondisi", "")).strip()
+        poin = aturan.get("poin")
+
+        if poin is None:
+            continue
+
+        if kondisi.startswith(">"):
+            batas = _angka(kondisi[1:])
+            if batas is not None and jarak > batas:
+                return float(poin)
+
+        elif kondisi.startswith("<"):
+            batas = _angka(kondisi[1:])
+            if batas is not None and jarak < batas:
+                return float(poin)
+
+        elif "-" in kondisi:
+            angka_batas = re.findall(r"\d+(?:\.\d+)?", kondisi)
+
+            if len(angka_batas) == 2:
+                bawah, atas = map(float, angka_batas)
+
+                if bawah <= jarak <= atas:
+                    return float(poin)
+
+    # Fallback jika konfigurasi aturan tidak tersedia.
+    if jarak > 30:
+        return 30.0
+    elif jarak >= 21:
+        return 25.0
+    elif jarak >= 11:
+        return 20.0
+    elif jarak >= 5:
+        return 15.0
+
+    return 10.0
+
+
 def tentukan_prioritas_jarak(row, cfg):
-    prioritas = str(row.get("Prioritas Jarak", "")).strip().upper()
+    prioritas = str(
+        row.get("Prioritas Jarak", "")
+    ).strip().upper()
 
     if prioritas in SKOR_JARAK:
         return prioritas
@@ -266,16 +403,36 @@ def tentukan_prioritas_jarak(row, cfg):
     if pd.isna(jarak):
         return None
 
-    if jarak > 30:
-        return "P1"
-    elif jarak >= 21:
-        return "P2"
-    elif jarak >= 11:
-        return "P3"
-    elif jarak >= 5:
-        return "P4"
-    else:
-        return "P5"
+    aturan_jarak = (
+        (cfg or {})
+        .get("kriteria_15_jarak_km", {})
+        .get("aturan", [])
+    )
+
+    for aturan in aturan_jarak:
+        kondisi = str(aturan.get("kondisi", "")).strip()
+        prioritas = aturan.get("prioritas")
+
+        if kondisi.startswith(">"):
+            batas = _angka(kondisi[1:])
+            if batas is not None and jarak > batas:
+                return prioritas
+
+        elif kondisi.startswith("<"):
+            batas = _angka(kondisi[1:])
+            if batas is not None and jarak < batas:
+                return prioritas
+
+        elif "-" in kondisi:
+            angka_batas = re.findall(r"\d+(?:\.\d+)?", kondisi)
+
+            if len(angka_batas) == 2:
+                bawah, atas = map(float, angka_batas)
+
+                if bawah <= jarak <= atas:
+                    return prioritas
+
+    return None
 
 
 def hitung_c4(row, cfg=None):
@@ -294,8 +451,7 @@ def hitung_c4(row, cfg=None):
         errors="coerce"
     )
 
-    jarak = nilai_jarak_pusat_kota(jarak_km)
-
+    jarak = nilai_jarak_pusat_kota(jarak_km, cfg)
     prioritas = tentukan_prioritas_jarak(row, cfg or {})
 
     faktor_jarak = (
@@ -303,15 +459,23 @@ def hitung_c4(row, cfg=None):
         if cfg else 1.0
     )
 
-    nilai = np.array([tanggungan, prestasi, jarak], dtype=float)
-    bobot = np.array([1.0, 1.0, faktor_jarak])
+    nilai = np.array(
+        [tanggungan, prestasi, jarak],
+        dtype=float
+    )
+    bobot = np.array(
+        [1.0, 1.0, faktor_jarak],
+        dtype=float
+    )
 
-    valid = np.isfinite(nilai)
+    valid = np.isfinite(nilai) & (bobot > 0)
 
     if valid.any():
-        skor = np.average(nilai[valid], weights=bobot[valid])
+        skor = float(
+            np.average(nilai[valid], weights=bobot[valid])
+        )
     else:
-        skor = np.nan
+        skor = 50.0
 
     return {
         "Prioritas_Jarak": prioritas,
@@ -319,35 +483,43 @@ def hitung_c4(row, cfg=None):
         "Skor_Prestasi": prestasi,
         "Skor_Jarak": jarak,
         "Skor_C4": skor,
-        "Indeks_C4": skor / 100 if pd.notna(skor) else np.nan
+        "Indeks_C4": skor / 100
     }
 
 
 # =========================================================
-# FUZZIFIKASI, INFERENSI 81 ATURAN, CENTROID
+# FUZZIFIKASI, INFERENSI 81 ATURAN, DAN CENTROID
 # =========================================================
 
 def trimf(x, a, b, c):
     if x <= a or x >= c:
         return 0.0
+
     if x == b:
         return 1.0
+
     if x < b:
         return (x - a) / (b - a)
+
     return (c - x) / (c - b)
 
 
 def trapmf(x, a, b, c, d):
     if b <= x <= c:
         return 1.0
+
     if a < x < b:
         return (x - a) / (b - a)
+
     if c < x < d:
         return (d - x) / (d - c)
+
     return 0.0
 
 
 def fuzzifikasi(x):
+    x = float(np.clip(x, 0, 1))
+
     return {
         "rendah": trapmf(x, -0.2, 0.0, 0.25, 0.5),
         "sedang": trimf(x, 0.25, 0.5, 0.75),
@@ -356,7 +528,11 @@ def fuzzifikasi(x):
 
 
 KATEGORI = ["rendah", "sedang", "tinggi"]
-KOMBINASI_ATURAN = list(itertools.product(KATEGORI, repeat=4))
+
+KOMBINASI_ATURAN = list(
+    itertools.product(KATEGORI, repeat=4)
+)
+
 SEMESTA_OUTPUT = np.linspace(0, 1, 101)
 
 OUTPUT_MF = {
@@ -383,18 +559,26 @@ def tentukan_output(aturan):
         return "rendah"
     elif rata_rata < 1.34:
         return "sedang"
+
     return "tinggi"
 
 
 def hitung_centroid(row):
-    nilai_input = [
-        float(row["Indeks_C1"]),
-        float(row["Indeks_C2"]),
-        float(row["Indeks_C3"]),
-        float(row["Indeks_C4"])
+    nilai_input = []
+
+    for kolom in [
+        "Indeks_C1",
+        "Indeks_C2",
+        "Indeks_C3",
+        "Indeks_C4"
+    ]:
+        nilai = _angka(row.get(kolom), default=0.5)
+        nilai_input.append(float(np.clip(nilai, 0, 1)))
+
+    keanggotaan = [
+        fuzzifikasi(x) for x in nilai_input
     ]
 
-    keanggotaan = [fuzzifikasi(x) for x in nilai_input]
     agregasi = np.zeros(len(SEMESTA_OUTPUT))
 
     for aturan in KOMBINASI_ATURAN:
@@ -404,10 +588,16 @@ def hitung_centroid(row):
         )
 
         output = tentukan_output(aturan)
+
         hasil_potong = np.minimum(
-            kekuatan, OUTPUT_MF[output]
+            kekuatan,
+            OUTPUT_MF[output]
         )
-        agregasi = np.maximum(agregasi, hasil_potong)
+
+        agregasi = np.maximum(
+            agregasi,
+            hasil_potong
+        )
 
     penyebut = np.sum(agregasi)
 
@@ -422,9 +612,14 @@ def hitung_centroid(row):
 def kategori_fuzzy(nilai, cfg=None):
     batas = (cfg or {}).get("fuzzy_membership", {})
 
-    sangat = batas.get("sangat_layak_min", 0.75)
-    layak = batas.get("layak_min", 0.55)
-    pertimbangkan = batas.get("dipertimbangkan_min", 0.40)
+    sangat = float(batas.get("sangat_layak_min", 0.75))
+    layak = float(batas.get("layak_min", 0.55))
+    pertimbangkan = float(
+        batas.get("dipertimbangkan_min", 0.40)
+    )
+
+    if pd.isna(nilai):
+        return "KURANG LAYAK"
 
     if nilai >= sangat:
         return "SANGAT LAYAK"
@@ -432,8 +627,57 @@ def kategori_fuzzy(nilai, cfg=None):
         return "LAYAK"
     elif nilai >= pertimbangkan:
         return "DIPERTIMBANGKAN"
+
     return "KURANG LAYAK"
 
+
+# =========================================================
+# FUNGSI PERINGKAT DENGAN METODE MIN
+# =========================================================
+
+def _peringkat_multi_kriteria(data, kolom_skor):
+    """
+    Peringkat berdasarkan beberapa kriteria secara berurutan.
+    Kandidat dengan seluruh nilai kriteria sama memperoleh
+    peringkat seri menggunakan metode min.
+    """
+    hasil_rank = pd.Series(
+        np.nan,
+        index=data.index,
+        dtype=float
+    )
+
+    if data.empty:
+        return hasil_rank
+
+    unik = (
+        data[kolom_skor]
+        .drop_duplicates()
+        .sort_values(
+            kolom_skor,
+            ascending=[False] * len(kolom_skor)
+        )
+        .reset_index(drop=True)
+    )
+
+    unik["Kode_Peringkat"] = np.arange(1, len(unik) + 1)
+
+    peta = {
+        tuple(row[kolom] for kolom in kolom_skor): row["Kode_Peringkat"]
+        for _, row in unik.iterrows()
+    }
+
+    kode = data[kolom_skor].apply(
+        lambda row: peta[tuple(row)],
+        axis=1
+    )
+
+    hasil_rank.loc[data.index] = kode.rank(
+        ascending=True,
+        method="min"
+    )
+
+    return hasil_rank
 
 
 # =========================================================
@@ -443,20 +687,35 @@ def kategori_fuzzy(nilai, cfg=None):
 def evaluasi_dataframe(data, cfg):
     hasil = data.copy()
 
+    # Membersihkan nama kolom.
+    hasil.columns = hasil.columns.str.strip()
+
     hasil_c1 = hasil.apply(
-        lambda row: pd.Series(hitung_c1(row, cfg)), axis=1
-    )
-    hasil_c2 = hasil.apply(
-        lambda row: pd.Series(hitung_c2(row, cfg)), axis=1
-    )
-    hasil_c3 = hasil.apply(
-        lambda row: pd.Series(hitung_c3(row)), axis=1
-    )
-    hasil_c4 = hasil.apply(
-        lambda row: pd.Series(hitung_c4(row, cfg)), axis=1
+        lambda row: pd.Series(hitung_c1(row, cfg)),
+        axis=1
     )
 
-    for bagian in [hasil_c1, hasil_c2, hasil_c3, hasil_c4]:
+    hasil_c2 = hasil.apply(
+        lambda row: pd.Series(hitung_c2(row, cfg)),
+        axis=1
+    )
+
+    hasil_c3 = hasil.apply(
+        lambda row: pd.Series(hitung_c3(row)),
+        axis=1
+    )
+
+    hasil_c4 = hasil.apply(
+        lambda row: pd.Series(hitung_c4(row, cfg)),
+        axis=1
+    )
+
+    for bagian in [
+        hasil_c1,
+        hasil_c2,
+        hasil_c3,
+        hasil_c4
+    ]:
         for kolom in bagian.columns:
             hasil[kolom] = bagian[kolom]
 
@@ -466,7 +725,8 @@ def evaluasi_dataframe(data, cfg):
     })
 
     hasil["Indeks_Fuzzy"] = hasil.apply(
-        hitung_centroid, axis=1
+        hitung_centroid,
+        axis=1
     )
 
     hasil["Kategori_Fuzzy"] = hasil["Indeks_Fuzzy"].apply(
@@ -475,22 +735,29 @@ def evaluasi_dataframe(data, cfg):
 
     hasil["Skor_Pakar"] = (
         hasil[
-            ["Indeks_C1", "Indeks_C2", "Indeks_C3", "Indeks_C4"]
+            [
+                "Indeks_C1",
+                "Indeks_C2",
+                "Indeks_C3",
+                "Indeks_C4"
+            ]
         ].mean(axis=1) * 100
     ).round(2)
 
+    # Kandidat gugur tidak mendapatkan peringkat.
     hasil["Peringkat"] = np.nan
 
-    lolos = hasil["Flag_Gugur"] == False
+    lolos = hasil[
+        hasil["Flag_Gugur"] == False
+    ].copy()
 
-    urutan = hasil.loc[lolos].sort_values(
-        ["Indeks_Fuzzy", "Skor_Pakar"],
-        ascending=[False, False]
-    )
+    if not lolos.empty:
+        lolos["Peringkat"] = _peringkat_multi_kriteria(
+            lolos,
+            ["Indeks_Fuzzy", "Skor_Pakar"]
+        )
 
-    hasil.loc[urutan.index, "Peringkat"] = range(
-        1, len(urutan) + 1
-    )
+        hasil.loc[lolos.index, "Peringkat"] = lolos["Peringkat"]
 
     return hasil
 
@@ -504,25 +771,31 @@ def analisis_sensitivitas(data, cfg):
 
     # SKENARIO 1: BASELINE
     cfg_baseline = copy.deepcopy(cfg)
+
     baseline = evaluasi_dataframe(
-        data.copy(), cfg_baseline
+        data.copy(),
+        cfg_baseline
     )
 
     # SKENARIO 2: AFIRMASI EKONOMI
     cfg_ekonomi = copy.deepcopy(cfg)
+
     cfg_ekonomi["faktor_bobot_ekonomi"] = 1.5
     cfg_ekonomi["faktor_bobot_kartu"] = 0.7
 
     ekonomi = evaluasi_dataframe(
-        data.copy(), cfg_ekonomi
+        data.copy(),
+        cfg_ekonomi
     )
 
     # SKENARIO 3: AFIRMASI WILAYAH TERPENCIL
     cfg_jarak = copy.deepcopy(cfg)
+
     cfg_jarak["faktor_bobot_jarak"] = 2.0
 
     jarak = evaluasi_dataframe(
-        data.copy(), cfg_jarak
+        data.copy(),
+        cfg_jarak
     )
 
     return baseline, ekonomi, jarak
@@ -535,58 +808,68 @@ def analisis_sensitivitas(data, cfg):
 def ringkasan_sensitivitas(baseline, ekonomi, jarak):
     kolom_id = "No_Pendaftaran"
 
-    dasar = baseline[[kolom_id, "Peringkat"]].rename(
+    dasar = baseline[
+        [kolom_id, "Peringkat"]
+    ].rename(
         columns={"Peringkat": "Rank_Baseline"}
     )
 
     hasil = dasar.merge(
-        ekonomi[[kolom_id, "Peringkat"]].rename(
+        ekonomi[
+            [kolom_id, "Peringkat"]
+        ].rename(
             columns={"Peringkat": "Rank_Ekonomi"}
         ),
-        on=kolom_id
+        on=kolom_id,
+        how="inner"
     )
 
     hasil = hasil.merge(
-        jarak[[kolom_id, "Peringkat"]].rename(
+        jarak[
+            [kolom_id, "Peringkat"]
+        ].rename(
             columns={"Peringkat": "Rank_Jarak"}
         ),
-        on=kolom_id
+        on=kolom_id,
+        how="inner"
     )
 
-    hasil = hasil.dropna().copy()
-
-    
-    from math import sqrt
+    # Hanya kandidat yang memperoleh peringkat di semua skenario.
+    hasil = hasil.dropna(
+        subset=[
+            "Rank_Baseline",
+            "Rank_Ekonomi",
+            "Rank_Jarak"
+        ]
+    ).copy()
 
     def hitung_spearman(kolom_a, kolom_b):
-        rank_a = hasil[kolom_a].rank().to_numpy()
-        rank_b = hasil[kolom_b].rank().to_numpy()
+        if len(hasil) < 2:
+            return np.nan
 
-        selisih = rank_a - rank_b
-        n = len(hasil)
-
-        if n < 2:
-            return float("nan")
-
-        jumlah_kuadrat = sum(d ** 2 for d in selisih)
-
-        return 1 - (6 * jumlah_kuadrat) / (n * (n ** 2 - 1))
+        return hasil[kolom_a].corr(
+            hasil[kolom_b],
+            method="spearman"
+        )
 
     rho_ekonomi = hitung_spearman(
-        "Rank_Baseline", "Rank_Ekonomi"
+        "Rank_Baseline",
+        "Rank_Ekonomi"
     )
 
     rho_jarak = hitung_spearman(
-        "Rank_Baseline", "Rank_Jarak"
+        "Rank_Baseline",
+        "Rank_Jarak"
     )
 
-
     hasil["Perubahan_Ekonomi"] = (
-        hasil["Rank_Ekonomi"] - hasil["Rank_Baseline"]
+        hasil["Rank_Ekonomi"]
+        - hasil["Rank_Baseline"]
     )
 
     hasil["Perubahan_Jarak"] = (
-        hasil["Rank_Jarak"] - hasil["Rank_Baseline"]
+        hasil["Rank_Jarak"]
+        - hasil["Rank_Baseline"]
     )
 
     ringkasan = pd.DataFrame({
@@ -601,7 +884,8 @@ def ringkasan_sensitivitas(baseline, ekonomi, jarak):
     })
 
     return hasil, ringkasan
-    
+
+
 # =========================================================
 # METODE SAW KLASIK
 # =========================================================
@@ -616,46 +900,37 @@ def evaluasi_saw(data):
         "Indeks_C4"
     ]
 
-    # Bobot sama untuk empat kriteria
-    bobot = np.array([0.25, 0.25, 0.25, 0.25])
+    # Bobot sama untuk empat kriteria.
+    bobot = np.array([
+        0.25,
+        0.25,
+        0.25,
+        0.25
+    ])
 
-    # Perhitungan SAW
     hasil["Skor_SAW"] = (
-        hasil[kolom_kriteria].fillna(0).to_numpy() @ bobot
+        hasil[kolom_kriteria]
+        .fillna(0)
+        .to_numpy() @ bobot
     )
 
     hasil["Peringkat_SAW"] = np.nan
 
-    lolos = hasil["Flag_Gugur"] == False
+    lolos = hasil[
+        hasil["Flag_Gugur"] == False
+    ].copy()
 
-    urutan = hasil.loc[lolos].sort_values(
-        "Skor_SAW",
-        ascending=False
-    )
+    if not lolos.empty:
+        lolos["Peringkat_SAW"] = lolos[
+            "Skor_SAW"
+        ].rank(
+            ascending=False,
+            method="min"
+        )
 
-    hasil.loc[urutan.index, "Peringkat_SAW"] = range(
-        1, len(urutan) + 1
-    )
+        hasil.loc[
+            lolos.index,
+            "Peringkat_SAW"
+        ] = lolos["Peringkat_SAW"]
 
     return hasil
-
-# =====================================================
-# KRITERIA KE-15: JARAK PUSAT KOTA
-# =====================================================
-
-def nilai_jarak_pusat_kota(jarak):
-    if pd.isna(jarak):
-        return np.nan
-
-    jarak = float(jarak)
-
-    if jarak > 30:
-        return 30
-    elif jarak >= 21:
-        return 25
-    elif jarak >= 11:
-        return 20
-    elif jarak >= 5:
-        return 15
-    else:
-        return 10
