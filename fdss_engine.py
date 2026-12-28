@@ -72,6 +72,7 @@ def hitung_c1(row, cfg):
     }
 
 
+
 def hitung_c2(row, cfg=None):
     pekerjaan_ayah = nilai_pekerjaan(row["Pekerjaan Ayah"])
     pekerjaan_ibu = nilai_pekerjaan(row["Pekerjaan Ibu"])
@@ -82,7 +83,13 @@ def hitung_c2(row, cfg=None):
     skor_pekerjaan = (pekerjaan_ayah + pekerjaan_ibu) / 2
     skor_penghasilan = (penghasilan_ayah + penghasilan_ibu) / 2
 
-    skor = (skor_pekerjaan + skor_penghasilan) / 2
+    faktor_ekonomi = (
+        cfg.get("faktor_bobot_ekonomi", 1.0)
+        if cfg else 1.0
+    )
+
+    skor_dasar = (skor_pekerjaan + skor_penghasilan) / 2
+    skor = min(100, skor_dasar * faktor_ekonomi)
 
     return {
         "Skor_Pekerjaan_Ayah": pekerjaan_ayah,
@@ -382,6 +389,11 @@ def kategori_fuzzy(nilai, cfg=None):
 # PROSES PENILAIAN SELURUH DATA
 # =========================================================
 
+
+# =========================================================
+# PROSES PENILAIAN SELURUH DATA
+# =========================================================
+
 def evaluasi_dataframe(data, cfg):
     hasil = data.copy()
 
@@ -390,7 +402,6 @@ def evaluasi_dataframe(data, cfg):
     )
     hasil_c2 = hasil.apply(
         lambda row: pd.Series(hitung_c2(row, cfg)), axis=1
-        
     )
     hasil_c3 = hasil.apply(
         lambda row: pd.Series(hitung_c3(row)), axis=1
@@ -425,6 +436,7 @@ def evaluasi_dataframe(data, cfg):
     hasil["Peringkat"] = np.nan
 
     lolos = hasil["Flag_Gugur"] == False
+
     urutan = hasil.loc[lolos].sort_values(
         ["Indeks_Fuzzy", "Skor_Pakar"],
         ascending=[False, False]
@@ -435,25 +447,93 @@ def evaluasi_dataframe(data, cfg):
     )
 
     return hasil
-    def analisis_sensitivitas(data, cfg):
+
+
+# =========================================================
+# ANALISIS SENSITIVITAS 3 SKENARIO
+# =========================================================
+
+def analisis_sensitivitas(data, cfg):
     import copy
 
-    # Skenario 1: Baseline
+    # SKENARIO 1: BASELINE
     cfg_baseline = copy.deepcopy(cfg)
-    baseline = evaluasi_dataframe(data.copy(), cfg_baseline)
+    baseline = evaluasi_dataframe(
+        data.copy(), cfg_baseline
+    )
 
-    # Skenario 2: Afirmasi ekonomi
+    # SKENARIO 2: AFIRMASI EKONOMI
     cfg_ekonomi = copy.deepcopy(cfg)
-    cfg_ekonomi["bobot_khusus"]["aktif_dtsen"] *= 1.5
-    cfg_ekonomi["bobot_khusus"]["no_kip"] *= 0.7
-    cfg_ekonomi["bobot_khusus"]["no_kks"] *= 0.7
-    ekonomi = evaluasi_dataframe(data.copy(), cfg_ekonomi)
+    cfg_ekonomi["faktor_bobot_ekonomi"] = 1.5
+    cfg_ekonomi["faktor_bobot_kartu"] = 0.7
 
-    # Skenario 3: Afirmasi wilayah terpencil
+    ekonomi = evaluasi_dataframe(
+        data.copy(), cfg_ekonomi
+    )
+
+    # SKENARIO 3: AFIRMASI WILAYAH TERPENCIL
     cfg_jarak = copy.deepcopy(cfg)
-    cfg_jarak["bobot_prioritas_umum"] = {
-        k: v * 2 for k, v in cfg_jarak["bobot_prioritas_umum"].items()
-    }
-    jarak = evaluasi_dataframe(data.copy(), cfg_jarak)
+    cfg_jarak["faktor_bobot_jarak"] = 2.0
+
+    jarak = evaluasi_dataframe(
+        data.copy(), cfg_jarak
+    )
 
     return baseline, ekonomi, jarak
+
+
+# =========================================================
+# PERBANDINGAN PERINGKAT DAN SPEARMAN
+# =========================================================
+
+def ringkasan_sensitivitas(baseline, ekonomi, jarak):
+    kolom_id = "No_Pendaftaran"
+
+    dasar = baseline[[kolom_id, "Peringkat"]].rename(
+        columns={"Peringkat": "Rank_Baseline"}
+    )
+
+    hasil = dasar.merge(
+        ekonomi[[kolom_id, "Peringkat"]].rename(
+            columns={"Peringkat": "Rank_Ekonomi"}
+        ),
+        on=kolom_id
+    )
+
+    hasil = hasil.merge(
+        jarak[[kolom_id, "Peringkat"]].rename(
+            columns={"Peringkat": "Rank_Jarak"}
+        ),
+        on=kolom_id
+    )
+
+    hasil = hasil.dropna()
+
+    rho_ekonomi = hasil["Rank_Baseline"].corr(
+        hasil["Rank_Ekonomi"], method="spearman"
+    )
+
+    rho_jarak = hasil["Rank_Baseline"].corr(
+        hasil["Rank_Jarak"], method="spearman"
+    )
+
+    hasil["Perubahan_Ekonomi"] = (
+        hasil["Rank_Ekonomi"] - hasil["Rank_Baseline"]
+    )
+
+    hasil["Perubahan_Jarak"] = (
+        hasil["Rank_Jarak"] - hasil["Rank_Baseline"]
+    )
+
+    ringkasan = pd.DataFrame({
+        "Perbandingan": [
+            "Baseline vs Afirmasi Ekonomi",
+            "Baseline vs Afirmasi Wilayah Terpencil"
+        ],
+        "Spearman_Rho": [
+            rho_ekonomi,
+            rho_jarak
+        ]
+    })
+
+    return hasil, ringkasan
