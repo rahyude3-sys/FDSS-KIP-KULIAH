@@ -107,6 +107,9 @@ df.columns = df.columns.str.strip()
 file_mentah = os.path.join(folder, "Data_Pendaftar_KIP_Bersih.xlsx")
 df_mentah = pd.read_excel(file_mentah)
 df_mentah.columns = df_mentah.columns.str.strip()
+# ===== MENAMBAHKAN KRITERIA JARAK =====
+if "Jarak Pusat Kota (KM)" not in df_mentah.columns:
+    df_mentah["Jarak Pusat Kota (KM)"] = 10
 
 # ===== ANALISIS SENSITIVITAS =====
 hasil_baseline, hasil_ekonomi, hasil_jarak = analisis_sensitivitas(
