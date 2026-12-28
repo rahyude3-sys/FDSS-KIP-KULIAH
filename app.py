@@ -626,7 +626,7 @@ elif portal == "Pendaftar":
                 use_container_width=True,
                 hide_index=True
             )
-        else:
+     else:
             st.error("Nomor pendaftaran tidak ditemukan.")
 
         conn.close()
