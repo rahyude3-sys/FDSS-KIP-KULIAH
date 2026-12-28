@@ -289,7 +289,10 @@ def hitung_c4(row, cfg=None):
         SKOR_PRESTASI
     )
 
-    jarak_km = row.get("Jarak Pusat Kota (KM)", np.nan)
+ jarak_km = pd.to_numeric(
+    row.get("Jarak Pusat Kota (KM)", np.nan),
+    errors="coerce"
+)
     
     jarak = nilai_jarak_pusat_kota(jarak_km)
 
