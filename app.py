@@ -1046,12 +1046,7 @@ elif portal == "Admin":
 # ===== FOOTER =====
 st.divider()
 st.caption(
-    "FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS"
-)
-
-
-st.divider()
-st.caption("FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS")
+    "FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS")
 
 # =====================================================
 # ANALISIS SENSITIVITAS
