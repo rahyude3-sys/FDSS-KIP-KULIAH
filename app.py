@@ -1,7 +1,8 @@
 from fdss_engine import (
     evaluasi_dataframe,
     analisis_sensitivitas,
-    ringkasan_sensitivitas
+    ringkasan_sensitivitas,
+    evaluasi_saw
 )
 import streamlit as st
 import pandas as pd
@@ -115,7 +116,8 @@ hasil_baseline, hasil_ekonomi, hasil_jarak = analisis_sensitivitas(
 perbandingan_sensitivitas, ringkasan_spearman = ringkasan_sensitivitas(
     hasil_baseline, hasil_ekonomi, hasil_jarak
 )
-
+# ===== PERBANDINGAN FDSS DAN SAW =====
+hasil_saw = evaluasi_saw(hasil_baseline)
 # ===== DATABASE SQLITE =====
 db_path = os.path.join(folder, "database_fdss.db")
 
@@ -1017,3 +1019,54 @@ with tab3:
         use_container_width=True
     )
 
+
+# =====================================================
+# PERBANDINGAN METODE FDSS DAN SAW
+# =====================================================
+
+st.markdown("---")
+st.header("📊 Perbandingan Metode FDSS vs SAW")
+
+top10_fdss = (
+    hasil_baseline[hasil_baseline["Peringkat"] <= 10]
+    .sort_values("Peringkat")
+)
+
+top10_saw = (
+    hasil_saw[hasil_saw["Peringkat_SAW"] <= 10]
+    .sort_values("Peringkat_SAW")
+)
+
+tab_fdss, tab_saw = st.tabs(["Top 10 FDSS", "Top 10 SAW"])
+
+with tab_fdss:
+    st.dataframe(top10_fdss, use_container_width=True)
+
+with tab_saw:
+    st.dataframe(top10_saw, use_container_width=True)
+
+# =====================================================
+# ANALISIS PERUBAHAN PERINGKAT FDSS VS SAW
+# =====================================================
+
+perbandingan_fdss_saw = hasil_baseline[
+    ["No_Pendaftaran", "Nama Siswa", "Peringkat"]
+].merge(
+    hasil_saw[["No_Pendaftaran", "Peringkat_SAW"]],
+    on="No_Pendaftaran"
+)
+
+perbandingan_fdss_saw["Perubahan_Peringkat"] = (
+    perbandingan_fdss_saw["Peringkat_SAW"]
+    - perbandingan_fdss_saw["Peringkat"]
+)
+
+perbandingan_fdss_saw = perbandingan_fdss_saw.dropna(
+    subset=["Peringkat", "Peringkat_SAW"]
+).sort_values("Perubahan_Peringkat", key=abs, ascending=False)
+
+st.subheader("Perubahan Peringkat Kandidat")
+st.dataframe(
+    perbandingan_fdss_saw,
+    use_container_width=True
+)
