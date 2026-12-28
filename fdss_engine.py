@@ -595,3 +595,41 @@ def ringkasan_sensitivitas(baseline, ekonomi, jarak):
     })
 
     return hasil, ringkasan
+    
+# =========================================================
+# METODE SAW KLASIK
+# =========================================================
+
+def evaluasi_saw(data):
+    hasil = data.copy()
+
+    kolom_kriteria = [
+        "Indeks_C1",
+        "Indeks_C2",
+        "Indeks_C3",
+        "Indeks_C4"
+    ]
+
+    # Bobot sama untuk empat kriteria
+    bobot = np.array([0.25, 0.25, 0.25, 0.25])
+
+    # Perhitungan SAW
+    hasil["Skor_SAW"] = (
+        hasil[kolom_kriteria].fillna(0).to_numpy() @ bobot
+    )
+
+    hasil["Peringkat_SAW"] = np.nan
+
+    lolos = hasil["Flag_Gugur"] == False
+
+    urutan = hasil.loc[lolos].sort_values(
+        "Skor_SAW",
+        ascending=False
+    )
+
+    hasil.loc[urutan.index, "Peringkat_SAW"] = range(
+        1, len(urutan) + 1
+    )
+
+    return hasil
+
