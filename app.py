@@ -1070,3 +1070,42 @@ st.dataframe(
     perbandingan_fdss_saw,
     use_container_width=True
 )
+
+# =====================================================
+# IDENTIFIKASI RANK REVERSAL
+# =====================================================
+
+data_rank = perbandingan_fdss_saw.dropna(
+    subset=["Peringkat", "Peringkat_SAW"]
+).reset_index(drop=True)
+
+rank_reversal = []
+
+for i in range(len(data_rank)):
+    for j in range(i + 1, len(data_rank)):
+        a = data_rank.iloc[i]
+        b = data_rank.iloc[j]
+
+        if (
+            (a["Peringkat"] - b["Peringkat"])
+            * (a["Peringkat_SAW"] - b["Peringkat_SAW"]) < 0
+        ):
+            rank_reversal.append({
+                "Kandidat_A": a["Nama Siswa"],
+                "Rank_FDSS_A": a["Peringkat"],
+                "Rank_SAW_A": a["Peringkat_SAW"],
+                "Kandidat_B": b["Nama Siswa"],
+                "Rank_FDSS_B": b["Peringkat"],
+                "Rank_SAW_B": b["Peringkat_SAW"]
+            })
+
+df_rank_reversal = pd.DataFrame(rank_reversal)
+
+st.subheader("Identifikasi Rank Reversal")
+st.write("Jumlah pasangan kandidat yang bertukar urutan:",
+         len(df_rank_reversal))
+
+if not df_rank_reversal.empty:
+    st.dataframe(df_rank_reversal.head(10), use_container_width=True)
+else:
+    st.info("Tidak ditemukan rank reversal pada hasil perbandingan.")
