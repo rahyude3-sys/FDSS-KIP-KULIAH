@@ -710,29 +710,33 @@ elif portal == "Admin":
             simpan_audit("BATCH RE-EVALUATION", "ADMIN", f"{len(hasil_baru)} data dihitung ulang.")
             st.success(f"Evaluasi ulang berhasil! {len(hasil_baru)} data telah dihitung ulang.")
             
-kolom_tampil = [
-    "No_Pendaftaran",
-    "Nama Siswa",
-    "Desil DTSEN",
-    "Status_Administrasi",
-    "Indeks_Fuzzy",
-    "Kategori_Fuzzy",
-    "Skor_Pakar",
-    "Peringkat"
-]
+            kolom_tampil = [
+                "No_Pendaftaran",
+                "Nama Siswa",
+                "Desil DTSEN",
+                "Status_Administrasi",
+                "Indeks_Fuzzy",
+                "Kategori_Fuzzy",
+                "Skor_Pakar",
+                "Peringkat"
+            ]
 
-kolom_tersedia = [
-    kolom for kolom in kolom_tampil
-    if kolom in hasil_baru.columns
-]
+            kolom_tersedia = [
+                kolom for kolom in kolom_tampil
+                if kolom in hasil_baru.columns
+            ]
 
-st.dataframe(
-    hasil_baru[kolom_tersedia],
-    use_container_width=True,
-    hide_index=True
-)
-
+            st.dataframe(
+                hasil_baru[kolom_tersedia],
+                use_container_width=True,
+                hide_index=True
+            )
             st.rerun()
+
+            
+
+
+
         except Exception as e:
             st.error(f"Evaluasi ulang gagal: {e}")
 
