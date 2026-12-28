@@ -109,52 +109,62 @@ file_mentah = os.path.join(folder, "Data_Pendaftar_KIP_Bersih.xlsx")
 df_mentah = pd.read_excel(file_mentah)
 df_mentah.columns = df_mentah.columns.str.strip()
 
+
 # ===== PROFILING DAN CLEANING DATA =====
+def cleaning_data(data):
+    data = data.copy()
+    data.columns = data.columns.str.strip()
 
-jumlah_nan_awal = df_mentah.isna().sum().sum()
+    kolom_kategori = [
+        "Aktif DTSEN",
+        "Desil DTSEN",
+        "Pekerjaan Ayah",
+        "Pekerjaan Ibu",
+        "Kepemilikan Rumah",
+        "Sumber Listrik",
+        "Sumber Air",
+        "MCK",
+        "Prestasi Siswa"
+    ]
 
+    for kolom in data.select_dtypes(include=["object"]).columns:
+        data[kolom] = (
+            data[kolom]
+            .fillna("Tidak Diketahui")
+            .astype(str)
+            .str.strip()
+            .str.replace(r"\s+", " ", regex=True)
+        )
+        data[kolom] = data[kolom].replace(
+            "", "Tidak Diketahui"
+        )
+
+    for kolom in kolom_kategori:
+        if kolom in data.columns:
+            data[kolom] = data[kolom].str.lower()
+
+    return data
+
+
+# Hitung nilai kosong sebelum cleaning
+jumlah_nan_awal = int(df_mentah.isna().sum().sum())
+
+# Jalankan cleaning
 df_mentah = cleaning_data(df_mentah)
 
-jumlah_nan_akhir = df_mentah.isna().sum().sum()
+# Hitung nilai kosong setelah cleaning
+jumlah_nan_akhir = int(df_mentah.isna().sum().sum())
 
+# Tampilkan hasil profiling
 st.write("### Profiling Data")
 col1, col2 = st.columns(2)
 
 with col1:
-    st.metric(
-        "Jumlah Data Kosong Sebelum Cleaning",
-        int(jumlah_nan_awal)
-    )
+    st.metric("Data Kosong Sebelum Cleaning", jumlah_nan_awal)
 
 with col2:
-    st.metric(
-        "Jumlah Data Kosong Setelah Cleaning",
-        int(jumlah_nan_akhir)
-    )
-# Menghitung jumlah nilai kosong sebelum cleaning
-jumlah_nan_awal = df_mentah.isna().sum().sum()
-st.write("### Profiling Data")
-col1, col2 = st.columns(2)
+    st.metric("Data Kosong Setelah Cleaning", jumlah_nan_akhir)
 
-with col1:
-    st.metric("Jumlah Data Kosong Sebelum Cleaning", int(jumlah_nan_awal))
-
-with col2:
-    st.metric("Jumlah Data Kosong Setelah Cleaning", int(jumlah_nan_akhir))
-
-# Membersihkan dataset
-df_mentah = cleaning_data(df_mentah)
-
-# Menghitung jumlah nilai kosong setelah cleaning
-jumlah_nan_akhir = df_mentah.isna().sum().sum()
-st.write("### Profiling Data")
-col1, col2 = st.columns(2)
-
-with col1:
-    st.metric("Data Kosong Sebelum Cleaning", int(jumlah_nan_awal))
-
-with col2:
-    st.metric("Data Kosong Setelah Cleaning", int(jumlah_nan_akhir))
 
 # ===== MENAMBAHKAN KRITERIA JARAK =====
 if "Jarak Pusat Kota (KM)" not in df_mentah.columns:
@@ -272,6 +282,7 @@ portal = st.sidebar.radio(
 st.sidebar.divider()
 st.sidebar.caption("Universitas Lembah Dempo")
 st.sidebar.caption("UAS Capstone Project")
+
 # ===== WARNA STATUS =====
 def warna_status(row):
     if row.get("Status_Administrasi") == "GUGUR ADMINISTRATIF":
