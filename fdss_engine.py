@@ -547,15 +547,17 @@ def ringkasan_sensitivitas(baseline, ekonomi, jarak):
         on=kolom_id
     )
 
-    hasil = hasil.dropna()
+    hasil = hasil.dropna().copy()
 
     rho_ekonomi = hasil["Rank_Baseline"].rank().corr(
-    hasil["Rank_Ekonomi"].rank(), method="pearson"
-)
+        hasil["Rank_Ekonomi"].rank(),
+        method="pearson"
+    )
 
-rho_jarak = hasil["Rank_Baseline"].rank().corr(
-    hasil["Rank_Jarak"].rank(), method="pearson"
-)
+    rho_jarak = hasil["Rank_Baseline"].rank().corr(
+        hasil["Rank_Jarak"].rank(),
+        method="pearson"
+    )
 
     hasil["Perubahan_Ekonomi"] = (
         hasil["Rank_Ekonomi"] - hasil["Rank_Baseline"]
