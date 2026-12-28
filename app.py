@@ -853,7 +853,7 @@ elif portal == "Admin":
 
         st.divider()
        
-                st.header("📊 Perbandingan Metode FDSS vs SAW")
+        st.header("📊 Perbandingan Metode FDSS vs SAW")
 
         # TOP 10 FDSS DAN SAW
         top10_fdss = hasil_baseline[
