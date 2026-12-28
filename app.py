@@ -325,6 +325,7 @@ if os.path.exists(file_mentah):
     df_mentah_asli.columns = df_mentah_asli.columns.astype(str).str.strip()
     jumlah_nan_awal = int(df_mentah_asli.isna().sum().sum())
     df_mentah = cleaning_data(df_mentah_asli)
+    st.write("Jumlah pendaftar setelah cleaning:", len(df_mentah))
     jumlah_nan_akhir = int(df_mentah.isna().sum().sum())
 else:
     df_mentah_asli = df.copy()
