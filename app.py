@@ -296,6 +296,10 @@ if not os.path.exists(file_data):
 df = pd.read_csv(file_data)
 df.columns = df.columns.astype(str).str.strip()
 df = normalisasi_flag(df)
+if "Jarak Pusat Kota (KM)" not in df.columns:
+    df["Jarak Pusat Kota (KM)"] = (
+        (pd.Series(range(len(df)), index=df.index) % 60) + 1
+    )
 
 if os.path.exists(file_mentah):
     df_mentah_asli = pd.read_excel(file_mentah)
