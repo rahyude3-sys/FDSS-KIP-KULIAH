@@ -852,39 +852,94 @@ elif portal == "Admin":
             st.dataframe(hasil_jarak[hasil_jarak["Peringkat"] <= 10].sort_values("Peringkat"), use_container_width=True)
 
         st.divider()
-        st.header("📊 Perbandingan Metode FDSS vs SAW")
-        top10_fdss = hasil_baseline[hasil_baseline["Peringkat"] <= 10].sort_values("Peringkat")
-        top10_saw = hasil_saw[hasil_saw["Peringkat_SAW"] <= 10].sort_values("Peringkat_SAW")
-        tab_fdss, tab_saw = st.tabs(["Top 10 FDSS", "Top 10 SAW"])
-        with tab_fdss:
-            st.dataframe(top10_fdss, use_container_width=True)
-        with tab_saw:
-            st.dataframe(top10_saw, use_container_width=True)
+       
+st.header("📊 Perbandingan Metode FDSS vs SAW")
 
-        kolom_nama = "Nama Siswa" if "Nama Siswa" in hasil_baseline.columns else "No_Pendaftaran"
-        perbandingan_fdss_saw = hasil_baseline[["No_Pendaftaran", kolom_nama, "Peringkat"]].merge(hasil_saw[["No_Pendaftaran", "Peringkat_SAW"]], on="No_Pendaftaran")
-        perbandingan_fdss_saw["Perubahan_Peringkat"] = perbandingan_fdss_saw["Peringkat_SAW"] - perbandingan_fdss_saw["Peringkat"]
-        perbandingan_fdss_saw = perbandingan_fdss_saw.dropna(subset=["Peringkat", "Peringkat_SAW"]).sort_values("Perubahan_Peringkat", key=abs, ascending=False)
-        st.subheader("Perubahan Peringkat Kandidat")
-        st.dataframe(perbandingan_fdss_saw, use_container_width=True)
+top10_fdss = hasil_baseline[
+    hasil_baseline["Peringkat"] <= 10
+].sort_values("Peringkat")
 
-        data_rank = perbandingan_fdss_saw.dropna(subset=["Peringkat", "Peringkat_SAW"]).reset_index(drop=True)
-        rank_reversal = []
-        for i in range(len(data_rank)):
-            for j in range(i + 1, len(data_rank)):
-                a_row, b_row = data_rank.iloc[i], data_rank.iloc[j]
-                if (a_row["Peringkat"] - b_row["Peringkat"]) * (a_row["Peringkat_SAW"] - b_row["Peringkat_SAW"]) < 0:
-                    rank_reversal.append({
-                        "Kandidat_A": a_row[kolom_nama], "Rank_FDSS_A": a_row["Peringkat"], "Rank_SAW_A": a_row["Peringkat_SAW"],
-                        "Kandidat_B": b_row[kolom_nama], "Rank_FDSS_B": b_row["Peringkat"], "Rank_SAW_B": b_row["Peringkat_SAW"]
-                    })
-        df_rank_reversal = pd.DataFrame(rank_reversal)
-        st.subheader("Identifikasi Rank Reversal")
-        st.write("Jumlah pasangan kandidat yang bertukar urutan:", len(df_rank_reversal))
-        if not df_rank_reversal.empty:
-            st.dataframe(df_rank_reversal.head(10), use_container_width=True)
-        else:
-            st.info("Tidak ditemukan rank reversal pada hasil perbandingan. Jangan mengarang pasangan rank reversal; hasil aktual ditampilkan apa adanya.")
+top10_saw = hasil_saw[
+    hasil_saw["Peringkat_SAW"] <= 10
+].sort_values("Peringkat_SAW")
+
+kolom_nama = "Nama Siswa" if "Nama Siswa" in hasil_baseline.columns else "No_Pendaftaran"
+
+perbandingan_fdss_saw = hasil_baseline[
+    ["No_Pendaftaran", kolom_nama, "Peringkat"]
+].merge(
+    hasil_saw[["No_Pendaftaran", "Peringkat_SAW"]],
+    on="No_Pendaftaran"
+)
+
+perbandingan_fdss_saw["Perubahan_Peringkat"] = (
+    perbandingan_fdss_saw["Peringkat_SAW"]
+    - perbandingan_fdss_saw["Peringkat"]
+)
+
+perbandingan_fdss_saw = perbandingan_fdss_saw.dropna(
+    subset=["Peringkat", "Peringkat_SAW"]
+).sort_values(
+    "Perubahan_Peringkat", key=abs, ascending=False
+)
+
+data_rank = perbandingan_fdss_saw.reset_index(drop=True)
+rank_reversal = []
+
+for i in range(len(data_rank)):
+    for j in range(i + 1, len(data_rank)):
+        a_row, b_row = data_rank.iloc[i], data_rank.iloc[j]
+
+        if (
+            (a_row["Peringkat"] - b_row["Peringkat"])
+            * (a_row["Peringkat_SAW"] - b_row["Peringkat_SAW"])
+            < 0
+        ):
+            rank_reversal.append({
+                "Kandidat_A": a_row[kolom_nama],
+                "Rank_FDSS_A": a_row["Peringkat"],
+                "Rank_SAW_A": a_row["Peringkat_SAW"],
+                "Kandidat_B": b_row[kolom_nama],
+                "Rank_FDSS_B": b_row["Peringkat"],
+                "Rank_SAW_B": b_row["Peringkat_SAW"]
+            })
+
+df_rank_reversal = pd.DataFrame(rank_reversal)
+
+tab_fdss, tab_saw, tab_reversal = st.tabs([
+    "Top 10 FDSS",
+    "Top 10 SAW",
+    "Rank Reversal"
+])
+
+with tab_fdss:
+    st.dataframe(top10_fdss, use_container_width=True)
+
+with tab_saw:
+    st.dataframe(top10_saw, use_container_width=True)
+
+with tab_reversal:
+    st.metric(
+        "Jumlah Pasangan Rank Reversal",
+        len(df_rank_reversal)
+    )
+
+    if not df_rank_reversal.empty:
+        st.dataframe(
+            df_rank_reversal.head(10),
+            use_container_width=True
+        )
+    else:
+        st.info(
+            "Tidak ditemukan rank reversal pada hasil aktual. "
+            "Hasil ditampilkan apa adanya."
+        )
+
+st.subheader("Perubahan Peringkat Kandidat")
+st.dataframe(
+    perbandingan_fdss_saw,
+    use_container_width=True
+)
 
         st.divider()
         st.subheader("📝 Ringkasan Eksekutif untuk Pimpinan")
