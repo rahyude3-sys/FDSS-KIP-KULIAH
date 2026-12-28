@@ -633,3 +633,23 @@ def evaluasi_saw(data):
 
     return hasil
 
+# =====================================================
+# KRITERIA KE-15: JARAK PUSAT KOTA
+# =====================================================
+
+def nilai_jarak_pusat_kota(jarak):
+    if pd.isna(jarak):
+        return 0
+
+    jarak = float(jarak)
+
+    if jarak > 30:
+        return 30
+    elif jarak >= 21:
+        return 25
+    elif jarak >= 11:
+        return 20
+    elif jarak >= 5:
+        return 15
+    else:
+        return 10
