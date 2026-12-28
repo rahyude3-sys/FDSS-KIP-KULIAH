@@ -1,4 +1,8 @@
-from fdss_engine import evaluasi_dataframe, kategori_fuzzy
+from fdss_engine import (
+    evaluasi_dataframe,
+    analisis_sensitivitas,
+    ringkasan_sensitivitas
+)
 import streamlit as st
 import pandas as pd
 import os
@@ -91,15 +95,26 @@ div[data-testid="stMetric"] {
 """, unsafe_allow_html=True)
 
 
+
 # ===== MEMUAT DATA =====
 folder = os.path.dirname(__file__)
+
 file_data = os.path.join(folder, "hasil_demo_streamlit.csv")
 df = pd.read_csv(file_data)
 df.columns = df.columns.str.strip()
+
 file_mentah = os.path.join(folder, "Data_Pendaftar_KIP_Bersih.xlsx")
 df_mentah = pd.read_excel(file_mentah)
 df_mentah.columns = df_mentah.columns.str.strip()
 
+# ===== ANALISIS SENSITIVITAS =====
+hasil_baseline, hasil_ekonomi, hasil_jarak = analisis_sensitivitas(
+    df_mentah, rules_config
+)
+
+perbandingan_sensitivitas, ringkasan_spearman = ringkasan_sensitivitas(
+    hasil_baseline, hasil_ekonomi, hasil_jarak
+)
 
 # ===== DATABASE SQLITE =====
 db_path = os.path.join(folder, "database_fdss.db")
@@ -956,3 +971,49 @@ st.caption(
 
 st.divider()
 st.caption("FDSS KIP Kuliah | Universitas Lembah Dempo | Dataset simulasi UAS")
+
+# =====================================================
+# ANALISIS SENSITIVITAS
+# =====================================================
+
+st.markdown("---")
+st.header("📊 Analisis Sensitivitas")
+
+st.subheader("Perbandingan Korelasi Peringkat")
+st.dataframe(ringkasan_spearman, use_container_width=True)
+
+st.subheader("Perubahan Peringkat Setiap Kandidat")
+st.dataframe(
+    perbandingan_sensitivitas,
+    use_container_width=True
+)
+
+st.subheader("Top 10 Setiap Skenario")
+
+tab1, tab2, tab3 = st.tabs([
+    "Baseline",
+    "Afirmasi Ekonomi",
+    "Afirmasi Wilayah Terpencil"
+])
+
+with tab1:
+    st.dataframe(
+        hasil_baseline[hasil_baseline["Peringkat"] <= 10]
+        .sort_values("Peringkat"),
+        use_container_width=True
+    )
+
+with tab2:
+    st.dataframe(
+        hasil_ekonomi[hasil_ekonomi["Peringkat"] <= 10]
+        .sort_values("Peringkat"),
+        use_container_width=True
+    )
+
+with tab3:
+    st.dataframe(
+        hasil_jarak[hasil_jarak["Peringkat"] <= 10]
+        .sort_values("Peringkat"),
+        use_container_width=True
+    )
+
