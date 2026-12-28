@@ -24,6 +24,7 @@ def trapezoidal_mf(x, a, b, c, d):
     return float(hasil) if hasil.ndim == 0 else hasil
 
 
+
 # =========================================================
 # PENILAIAN C1: ADMINISTRASI DAN DESIL DTSEN
 # =========================================================
@@ -33,8 +34,12 @@ def hitung_c1(row, cfg):
 
     aktif = str(row.get("Aktif DTSEN", "")).strip().lower() == "aktif"
 
-    kip = str(row.get("No. KIP", "")).strip() in ["-", "", "Tidak Diketahui", "nan"]
-    kks = str(row.get("No. KKS", "")).strip() in ["-", "", "Tidak Diketahui", "nan"]
+    kip = str(row.get("No. KIP", "")).strip() in [
+        "-", "", "Tidak Diketahui", "nan"
+    ]
+    kks = str(row.get("No. KKS", "")).strip() in [
+        "-", "", "Tidak Diketahui", "nan"
+    ]
 
     desil_text = str(row.get("Desil DTSEN", ""))
 
@@ -45,9 +50,11 @@ def hitung_c1(row, cfg):
 
     desil = int(angka) if pd.notna(angka) else 0
 
+    faktor_kartu = cfg.get("faktor_bobot_kartu", 1.0)
+
     skor_dtsen = bobot["aktif_dtsen"] if aktif else 0
-    skor_kip = bobot["no_kip"] if kip else 0
-    skor_kks = bobot["no_kks"] if kks else 0
+    skor_kip = bobot["no_kip"] * faktor_kartu if kip else 0
+    skor_kks = bobot["no_kks"] * faktor_kartu if kks else 0
     skor_desil = bobot["desil"].get(str(desil), 0)
 
     skor = skor_dtsen + skor_kip + skor_kks + skor_desil
@@ -65,34 +72,25 @@ def hitung_c1(row, cfg):
     }
 
 
-# =========================================================
-# PENILAIAN C2: PENGHASILAN ORANG TUA
-# =========================================================
+def hitung_c2(row, cfg=None):
+    pekerjaan_ayah = nilai_pekerjaan(row["Pekerjaan Ayah"])
+    pekerjaan_ibu = nilai_pekerjaan(row["Pekerjaan Ibu"])
 
-def nilai_penghasilan(nilai):
-    nilai = str(nilai).lower().strip()
+    penghasilan_ayah = nilai_penghasilan(row["Penghasilan Ayah"])
+    penghasilan_ibu = nilai_penghasilan(row["Penghasilan Ibu"])
 
-    if "tidak berpenghasilan" in nilai:
-        return 100
-    elif "< rp 1.000.000" in nilai:
-        return 90
-    elif "rp 1.000.000" in nilai and "rp 2.500.000" in nilai:
-        return 70
-    elif "rp 2.500.001" in nilai and "rp 4.000.000" in nilai:
-        return 40
-    elif "> rp 4.000.000" in nilai:
-        return 20
-    return 50
+    skor_pekerjaan = (pekerjaan_ayah + pekerjaan_ibu) / 2
+    skor_penghasilan = (penghasilan_ayah + penghasilan_ibu) / 2
 
-
-def hitung_c2(row):
-    ayah = nilai_penghasilan(row["Penghasilan Ayah"])
-    ibu = nilai_penghasilan(row["Penghasilan Ibu"])
-    skor = (ayah + ibu) / 2
+    skor = (skor_pekerjaan + skor_penghasilan) / 2
 
     return {
-        "Skor_Penghasilan_Ayah": ayah,
-        "Skor_Penghasilan_Ibu": ibu,
+        "Skor_Pekerjaan_Ayah": pekerjaan_ayah,
+        "Skor_Pekerjaan_Ibu": pekerjaan_ibu,
+        "Skor_Penghasilan_Ayah": penghasilan_ayah,
+        "Skor_Penghasilan_Ibu": penghasilan_ibu,
+        "Skor_Pekerjaan": skor_pekerjaan,
+        "Skor_Penghasilan": skor_penghasilan,
         "Skor_C2": skor,
         "Indeks_C2": skor / 100
     }
@@ -178,6 +176,8 @@ def hitung_c3(row):
     }
 
 
+
+
 # =========================================================
 # PENILAIAN C4: TANGGUNGAN, PRESTASI, DAN JARAK
 # =========================================================
@@ -201,25 +201,68 @@ SKOR_JARAK = {
 }
 
 
-def hitung_c4(row):
-    tanggungan = _cari_skor(
-        row["Jumlah Tanggungan"], SKOR_TANGGUNGAN
-    )
-    prestasi = _cari_skor(
-        row["Prestasi Siswa"], SKOR_PRESTASI
-    )
-    jarak = _cari_skor(
-        row["Prioritas Jarak"], SKOR_JARAK
+def tentukan_prioritas_jarak(row, cfg):
+    prioritas = str(row.get("Prioritas Jarak", "")).strip().upper()
+
+    if prioritas in SKOR_JARAK:
+        return prioritas
+
+    jarak = pd.to_numeric(
+        row.get("Jarak Pusat Kota (KM)", np.nan),
+        errors="coerce"
     )
 
-    skor = np.nanmean([tanggungan, prestasi, jarak])
+    if pd.isna(jarak):
+        return None
+
+    if jarak > 30:
+        return "P1"
+    elif jarak >= 21:
+        return "P2"
+    elif jarak >= 11:
+        return "P3"
+    elif jarak >= 5:
+        return "P4"
+    else:
+        return "P5"
+
+
+def hitung_c4(row, cfg=None):
+    tanggungan = _cari_skor(
+        row.get("Jumlah Tanggungan", ""),
+        SKOR_TANGGUNGAN
+    )
+
+    prestasi = _cari_skor(
+        row.get("Prestasi Siswa", ""),
+        SKOR_PRESTASI
+    )
+
+    prioritas = tentukan_prioritas_jarak(row, cfg or {})
+    jarak = SKOR_JARAK.get(prioritas, np.nan)
+
+    faktor_jarak = (
+        cfg.get("faktor_bobot_jarak", 1.0)
+        if cfg else 1.0
+    )
+
+    nilai = np.array([tanggungan, prestasi, jarak], dtype=float)
+    bobot = np.array([1.0, 1.0, faktor_jarak])
+
+    valid = np.isfinite(nilai)
+
+    if valid.any():
+        skor = np.average(nilai[valid], weights=bobot[valid])
+    else:
+        skor = np.nan
 
     return {
+        "Prioritas_Jarak": prioritas,
         "Skor_Tanggungan": tanggungan,
         "Skor_Prestasi": prestasi,
         "Skor_Jarak": jarak,
         "Skor_C4": skor,
-        "Indeks_C4": skor / 100
+        "Indeks_C4": skor / 100 if pd.notna(skor) else np.nan
     }
 
 
@@ -346,13 +389,14 @@ def evaluasi_dataframe(data, cfg):
         lambda row: pd.Series(hitung_c1(row, cfg)), axis=1
     )
     hasil_c2 = hasil.apply(
-        lambda row: pd.Series(hitung_c2(row)), axis=1
+        lambda row: pd.Series(hitung_c2(row, cfg)), axis=1
+        
     )
     hasil_c3 = hasil.apply(
         lambda row: pd.Series(hitung_c3(row)), axis=1
     )
     hasil_c4 = hasil.apply(
-        lambda row: pd.Series(hitung_c4(row)), axis=1
+        lambda row: pd.Series(hitung_c4(row, cfg)), axis=1
     )
 
     for bagian in [hasil_c1, hasil_c2, hasil_c3, hasil_c4]:
