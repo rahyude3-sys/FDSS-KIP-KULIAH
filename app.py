@@ -538,13 +538,94 @@ elif portal == "Pendaftar":
 
         conn.commit()
 
-        if cursor.rowcount > 0:
-            simpan_audit(
-                "PEMBARUAN PROFIL",
-                nomor_update.strip(),
-                "Pendaftar memperbarui data ekonomi dan tempat tinggal."
+                if cursor.rowcount > 0:
+            data_db = pd.read_sql_query(
+                "SELECT * FROM data_kandidat WHERE No_Pendaftaran=?",
+                conn,
+                params=(nomor_update.strip(),)
             )
-            st.success("Profil berhasil diperbarui.")
+
+            pemetaan = {
+                "Aktif_DTSEN": "Aktif DTSEN",
+                "Desil_DTSEN": "Desil DTSEN",
+                "No_KIP": "No. KIP",
+                "No_KKS": "No. KKS",
+                "Pekerjaan_Ayah": "Pekerjaan Ayah",
+                "Pekerjaan_Ibu": "Pekerjaan Ibu",
+                "Penghasilan_Ayah": "Penghasilan Ayah",
+                "Penghasilan_Ibu": "Penghasilan Ibu",
+                "Kepemilikan_Rumah": "Kepemilikan Rumah",
+                "Sumber_Listrik": "Sumber Listrik",
+                "Luas_Tanah": "Luas Tanah",
+                "Luas_Bangunan": "Luas Bangunan",
+                "Sumber_Air": "Sumber Air",
+                "MCK": "MCK",
+                "Jumlah_Tanggungan": "Jumlah Tanggungan",
+                "Prestasi_Siswa": "Prestasi Siswa",
+                "Jarak_Pusat_Kota_KM": "Jarak Pusat Kota (KM)"
+            }
+
+            data_uji = df_mentah.copy()
+            nomor = nomor_update.strip()
+
+            baris = data_uji[
+                data_uji["No_Pendaftaran"].astype(str).str.strip() == nomor
+            ]
+
+            if baris.empty:
+                data_baru = {
+                    kolom: "Tidak Diketahui"
+                    for kolom in data_uji.columns
+                }
+                data_baru["No_Pendaftaran"] = nomor
+                data_baru["NIK"] = data_db.iloc[0]["NIK"]
+                data_baru["Nama Siswa"] = data_db.iloc[0]["Nama_Siswa"]
+                data_baru["Asal Sekolah"] = data_db.iloc[0]["Asal_Sekolah"]
+                data_baru["Pilihan Prodi 1"] = data_db.iloc[0]["Pilihan_Prodi"]
+                data_uji = pd.concat(
+                    [data_uji, pd.DataFrame([data_baru])],
+                    ignore_index=True
+                )
+
+            indeks = data_uji[
+                data_uji["No_Pendaftaran"].astype(str).str.strip() == nomor
+            ].index[0]
+
+            for kolom_db, kolom_data in pemetaan.items():
+                if kolom_data in data_uji.columns:
+                    data_uji.loc[indeks, kolom_data] = data_db.iloc[0][kolom_db]
+
+            hasil_realtime = evaluasi_dataframe(
+                data_uji,
+                rules_config
+            )
+
+            hasil_personal = hasil_realtime[
+                hasil_realtime["No_Pendaftaran"].astype(str).str.strip() == nomor
+            ]
+
+            simpan_audit(
+                "PEMBARUAN PROFIL DAN EVALUASI FDSS",
+                nomor,
+                "Profil diperbarui dan dievaluasi ulang."
+            )
+
+            st.success("Profil berhasil diperbarui dan dinilai ulang.")
+
+            st.subheader("📊 Hasil Penilaian FDSS Terbaru")
+            st.dataframe(
+                hasil_personal[
+                    [
+                        "No_Pendaftaran",
+                        "Indeks_Fuzzy",
+                        "Skor_Pakar",
+                        "Kategori_Fuzzy",
+                        "Peringkat"
+                    ]
+                ],
+                use_container_width=True,
+                hide_index=True
+            )
         else:
             st.error("Nomor pendaftaran tidak ditemukan.")
 
