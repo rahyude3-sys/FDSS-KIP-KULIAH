@@ -146,7 +146,7 @@ def siapkan_database():
     cur.execute("""
         CREATE TABLE IF NOT EXISTS hasil_evaluasi_fdss (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            waktu_evaluasi TEXT NOT NULL,
+            waktu_evaluasi TEXT,
             jenis_evaluasi TEXT,
             jumlah_data INTEGER,
             jumlah_lolos INTEGER,
@@ -154,6 +154,28 @@ def siapkan_database():
             file_hasil TEXT
         )
     """)
+
+    # Migrasi database lama: CREATE TABLE IF NOT EXISTS tidak menambah
+    # kolom pada tabel yang sudah pernah dibuat dengan struktur berbeda.
+    kolom_riwayat = {
+        "id": "INTEGER",
+        "waktu_evaluasi": "TEXT",
+        "jenis_evaluasi": "TEXT",
+        "jumlah_data": "INTEGER",
+        "jumlah_lolos": "INTEGER",
+        "jumlah_gugur": "INTEGER",
+        "file_hasil": "TEXT"
+    }
+    existing_riwayat = {
+        row[1] for row in cur.execute(
+            "PRAGMA table_info(hasil_evaluasi_fdss)"
+        ).fetchall()
+    }
+    for nama, tipe in kolom_riwayat.items():
+        if nama not in existing_riwayat:
+            cur.execute(
+                f"ALTER TABLE hasil_evaluasi_fdss ADD COLUMN {nama} {tipe}"
+            )
 
     kolom_tambahan = {
         "Status_Verifikasi": "TEXT DEFAULT 'BELUM DIVERIFIKASI'",
@@ -760,9 +782,20 @@ elif portal == "Admin":
     st.divider()
     st.subheader("🗂️ Riwayat Batch Evaluasi")
     conn = koneksi_db()
-    df_riwayat = pd.read_sql_query("SELECT waktu_evaluasi, jenis_evaluasi, jumlah_data, jumlah_lolos, jumlah_gugur, file_hasil FROM hasil_evaluasi_fdss ORDER BY id DESC", conn)
-    conn.close()
-    st.dataframe(df_riwayat, use_container_width=True, hide_index=True)
+    try:
+        # rowid tetap tersedia pada database lama meskipun kolom id belum ada.
+        df_riwayat = pd.read_sql_query(
+            "SELECT waktu_evaluasi, jenis_evaluasi, jumlah_data, "
+            "jumlah_lolos, jumlah_gugur, file_hasil "
+            "FROM hasil_evaluasi_fdss ORDER BY rowid DESC",
+            conn
+        )
+    finally:
+        conn.close()
+    if not df_riwayat.empty:
+        st.dataframe(df_riwayat, use_container_width=True, hide_index=True)
+    else:
+        st.info("Belum ada riwayat batch evaluasi.")
 
     st.divider()
     st.subheader("📜 Penerbitan SK Penerima KIP Kuliah")
