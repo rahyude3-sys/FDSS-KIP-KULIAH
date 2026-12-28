@@ -855,7 +855,7 @@ elif portal == "Admin":
        
         st.header("📊 Perbandingan Metode FDSS vs SAW")
 
-top10_fdss = hasil_baseline[
+    top10_fdss = hasil_baseline[
     hasil_baseline["Peringkat"] <= 10
 ].sort_values("Peringkat")
 
