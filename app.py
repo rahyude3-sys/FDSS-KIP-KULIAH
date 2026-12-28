@@ -160,6 +160,14 @@ df_mentah = cleaning_data(df_mentah)
 
 # Menghitung jumlah nilai kosong setelah cleaning
 jumlah_nan_akhir = df_mentah.isna().sum().sum()
+st.write("### Profiling Data")
+col1, col2 = st.columns(2)
+
+with col1:
+    st.metric("Data Kosong Sebelum Cleaning", int(jumlah_nan_awal))
+
+with col2:
+    st.metric("Data Kosong Setelah Cleaning", int(jumlah_nan_akhir))
 
 # ===== MENAMBAHKAN KRITERIA JARAK =====
 if "Jarak Pusat Kota (KM)" not in df_mentah.columns:
