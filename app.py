@@ -382,7 +382,8 @@ def evaluasi_satu_kandidat(data_kandidat):
         "Sumber Air": "Sumber_Air",
         "Jumlah Tanggungan": "Jumlah_Tanggungan",
         "Prestasi Siswa": "Prestasi_Siswa",
-        "Jarak_KM": "Jarak Pusat Kota (KM)",
+        "Jarak Pusat Kota (KM)": "Jarak_KM",
+    
     }
     for tujuan, sumber in padanan.items():
         if tujuan not in baris and sumber in baris:
