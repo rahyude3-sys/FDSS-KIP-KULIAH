@@ -1318,7 +1318,22 @@ st.dataframe(
     perbandingan_fdss_saw,
     use_container_width=True
 )
+# ===== UJI ENGINE FDSS =====
+hasil_uji = evaluasi_dataframe(df_mentah.copy(), rules_config)
 
+st.success("Engine FDSS berhasil dijalankan.")
+
+st.write("Jumlah data:", len(hasil_uji))
+st.write("Jumlah kandidat gugur:", int(hasil_uji["Flag_Gugur"].sum()))
+st.write("Jumlah kandidat lolos:", int((~hasil_uji["Flag_Gugur"]).sum()))
+
+st.dataframe(
+    hasil_uji[
+        ["No_Pendaftaran", "Indeks_Fuzzy", "Skor_Pakar",
+         "Kategori_Fuzzy", "Peringkat"]
+    ].head(10),
+    use_container_width=True
+)
 # =====================================================
 # IDENTIFIKASI RANK REVERSAL
 # =====================================================
