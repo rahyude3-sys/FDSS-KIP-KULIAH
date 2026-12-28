@@ -629,7 +629,8 @@ elif portal == "Pendaftar":
     else:
             st.error("Nomor pendaftaran tidak ditemukan.")
 
-        conn.close()
+            conn.close()
+
 # ===== PORTAL OPERATOR =====
 elif portal == "Operator":
     st.header("🧑‍💻 Portal Operator")
