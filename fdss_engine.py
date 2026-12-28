@@ -75,6 +75,32 @@ def hitung_c1(row, cfg):
 # =========================================================
 # PENILAIAN C2: 
 # =========================================================
+
+def nilai_pekerjaan(nilai):
+    nilai = str(nilai).lower().strip()
+
+    if nilai in ["belum / tidak bekerja", "ibu rumah tangga"]:
+        return 100
+    elif nilai in [
+        "buruh harian lepas",
+        "buruh tani / perkebunan",
+        "pembantu rumah tangga"
+    ]:
+        return 90
+    elif nilai in [
+        "tukang batu", "tukang kayu", "tukang jahit",
+        "petani / pekebun", "sopir", "mekanik"
+    ]:
+        return 75
+    elif nilai in ["pedagang", "penata rias", "karyawan honorer"]:
+        return 60
+    elif nilai in ["guru", "bidan", "karyawan swasta"]:
+        return 40
+    elif nilai == "pensiunan":
+        return 60
+
+    return 50
+
 def hitung_c2(row, cfg=None):
     pekerjaan_ayah = nilai_pekerjaan(row["Pekerjaan Ayah"])
     pekerjaan_ibu = nilai_pekerjaan(row["Pekerjaan Ibu"])
