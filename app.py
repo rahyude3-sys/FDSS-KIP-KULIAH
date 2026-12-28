@@ -1462,6 +1462,7 @@ try:
         "Afirmasi Wilayah Terpencil"
     ])
 
+
     with tab1:
         tabel_aman(
             hasil_baseline[
