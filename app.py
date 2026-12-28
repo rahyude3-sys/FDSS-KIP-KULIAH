@@ -513,6 +513,7 @@ elif portal == "Pendaftar":
 
         simpan_profil = st.form_submit_button("Simpan Pembaruan Profil")
 
+    
     if simpan_profil:
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
@@ -538,7 +539,7 @@ elif portal == "Pendaftar":
 
         conn.commit()
 
-    if cursor.rowcount > 0:
+        if cursor.rowcount > 0:
             data_db = pd.read_sql_query(
                 "SELECT * FROM data_kandidat WHERE No_Pendaftaran=?",
                 conn,
@@ -595,10 +596,7 @@ elif portal == "Pendaftar":
                 if kolom_data in data_uji.columns:
                     data_uji.loc[indeks, kolom_data] = data_db.iloc[0][kolom_db]
 
-            hasil_realtime = evaluasi_dataframe(
-                data_uji,
-                rules_config
-            )
+            hasil_realtime = evaluasi_dataframe(data_uji, rules_config)
 
             hasil_personal = hasil_realtime[
                 hasil_realtime["No_Pendaftaran"].astype(str).str.strip() == nomor
@@ -615,21 +613,17 @@ elif portal == "Pendaftar":
             st.subheader("📊 Hasil Penilaian FDSS Terbaru")
             st.dataframe(
                 hasil_personal[
-                    [
-                        "No_Pendaftaran",
-                        "Indeks_Fuzzy",
-                        "Skor_Pakar",
-                        "Kategori_Fuzzy",
-                        "Peringkat"
-                    ]
+                    ["No_Pendaftaran", "Indeks_Fuzzy", "Skor_Pakar",
+                     "Kategori_Fuzzy", "Peringkat"]
                 ],
                 use_container_width=True,
                 hide_index=True
             )
-    else:
+        else:
             st.error("Nomor pendaftaran tidak ditemukan.")
 
-            conn.close()
+        conn.close()
+
 
 # ===== PORTAL OPERATOR =====
 elif portal == "Operator":
