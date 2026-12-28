@@ -327,9 +327,8 @@ if portal == "Publik":
         </div>
         """, unsafe_allow_html=True)
 
-    st.divider()
-        # ===== GRAFIK DISTRIBUSI KELAYAKAN =====
-    st.divider()
+      st.divider()
+    # ===== GRAFIK DISTRIBUSI KELAYAKAN =====
     st.subheader("📊 Distribusi Kategori Kelayakan FDSS")
 
     if "Kategori_Fuzzy" in df.columns:
