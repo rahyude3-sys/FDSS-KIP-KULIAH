@@ -2,7 +2,8 @@ from fdss_engine import (
     evaluasi_dataframe,
     analisis_sensitivitas,
     ringkasan_sensitivitas,
-    evaluasi_saw
+    evaluasi_saw,
+    kategori_fuzzy
 )
 import streamlit as st
 import pandas as pd
@@ -202,6 +203,7 @@ def simpan_audit(aktivitas, pengguna, keterangan):
     
 def siapkan_database():
     conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA journal_mode=WAL;")
     cursor = conn.cursor()
 
     cursor.execute("""
