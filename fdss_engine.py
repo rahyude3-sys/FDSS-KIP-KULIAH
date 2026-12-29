@@ -384,19 +384,15 @@ def nilai_jarak_pusat_kota(jarak, cfg=None):
                     return float(poin)
 
     # Fallback jika konfigurasi aturan tidak tersedia.
-    return np.nan
-
-
-
+    
 def tentukan_prioritas_jarak(row, cfg):
     jarak = pd.to_numeric(
         row.get("Jarak Pusat Kota (KM)", np.nan),
         errors="coerce"
     )
 
-    # Jika angka jarak tersedia, hitung prioritas dari jarak terbaru
     if pd.notna(jarak):
-                konfigurasi = (cfg or {}).get(
+        konfigurasi = (cfg or {}).get(
             "kriteria_15_jarak_km", {}
         )
 
@@ -405,11 +401,8 @@ def tentukan_prioritas_jarak(row, cfg):
 
         if not minimal <= jarak <= maksimal:
             return None
-        aturan_jarak = (
-            (cfg or {})
-            .get("kriteria_15_jarak_km", {})
-            .get("aturan", [])
-        )
+
+        aturan_jarak = konfigurasi.get("aturan", [])
 
         for aturan in aturan_jarak:
             kondisi = str(
@@ -419,12 +412,12 @@ def tentukan_prioritas_jarak(row, cfg):
 
             if kondisi.startswith(">"):
                 batas = _angka(kondisi[1:])
-                if pd.notna(batas) and jarak > batas:
+                if batas is not None and jarak > batas:
                     return prioritas
 
             elif kondisi.startswith("<"):
                 batas = _angka(kondisi[1:])
-                if pd.notna(batas) and jarak < batas:
+                if batas is not None and jarak < batas:
                     return prioritas
 
             elif "-" in kondisi:
@@ -438,7 +431,6 @@ def tentukan_prioritas_jarak(row, cfg):
                     if bawah <= jarak <= atas:
                         return prioritas
 
-    # Jika angka jarak tidak tersedia, gunakan prioritas tersimpan
     prioritas_lama = str(
         row.get("Prioritas Jarak", "")
     ).strip().upper()
