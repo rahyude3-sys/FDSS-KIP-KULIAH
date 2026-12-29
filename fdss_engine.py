@@ -375,16 +375,7 @@ def nilai_jarak_pusat_kota(jarak, cfg=None):
                     return float(poin)
 
     # Fallback jika konfigurasi aturan tidak tersedia.
-    if jarak > 30:
-        return 30.0
-    elif jarak >= 21:
-        return 25.0
-    elif jarak >= 11:
-        return 20.0
-    elif jarak >= 5:
-        return 15.0
-
-    return 10.0
+    return np.nan
 
 
 
