@@ -917,18 +917,16 @@ def evaluasi_saw(data):
         "Indeks_C4"
     ]
 
-    
     hasil["Skor_SAW"] = (
-    hasil[kolom_kriteria]
-    .mean(axis=1, skipna=False)
-        )
+        hasil[kolom_kriteria]
+        .mean(axis=1, skipna=False)
+    )
 
-   
     hasil["Peringkat_SAW"] = np.nan
 
-   lolos = hasil[
-    (hasil["Flag_Gugur"] == False)
-    & (hasil["Skor_SAW"].notna())
+    lolos = hasil[
+        (hasil["Flag_Gugur"] == False)
+        & (hasil["Skor_SAW"].notna())
     ].copy()
 
     if not lolos.empty:
