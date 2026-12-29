@@ -341,6 +341,15 @@ def nilai_jarak_pusat_kota(jarak, cfg=None):
         return np.nan
 
     jarak = float(jarak)
+        konfigurasi = (cfg or {}).get(
+        "kriteria_15_jarak_km", {}
+    )
+
+    minimal = float(konfigurasi.get("minimal_km", 1))
+    maksimal = float(konfigurasi.get("maksimal_km", 60))
+
+    if not minimal <= jarak <= maksimal:
+        return np.nan
 
     aturan_jarak = (
         (cfg or {})
@@ -387,6 +396,15 @@ def tentukan_prioritas_jarak(row, cfg):
 
     # Jika angka jarak tersedia, hitung prioritas dari jarak terbaru
     if pd.notna(jarak):
+                konfigurasi = (cfg or {}).get(
+            "kriteria_15_jarak_km", {}
+        )
+
+        minimal = float(konfigurasi.get("minimal_km", 1))
+        maksimal = float(konfigurasi.get("maksimal_km", 60))
+
+        if not minimal <= jarak <= maksimal:
+            return None
         aturan_jarak = (
             (cfg or {})
             .get("kriteria_15_jarak_km", {})
