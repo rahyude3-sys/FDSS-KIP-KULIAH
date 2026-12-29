@@ -888,6 +888,14 @@ elif portal == "Admin":
         hasil_baseline, hasil_ekonomi, hasil_jarak = analisis_sensitivitas(df_mentah.copy(), rules_config)
         perbandingan_sensitivitas, ringkasan_spearman = ringkasan_sensitivitas(hasil_baseline, hasil_ekonomi, hasil_jarak)
         hasil_saw = evaluasi_saw(hasil_baseline)
+        st.subheader("Perbandingan Peringkat FDSS dan SAW")
+        st.dataframe(
+    hasil_saw[
+        ["No_Pendaftaran", "Nama Siswa", "Peringkat", "Skor_SAW", "Peringkat_SAW"]
+    ],
+    use_container_width=True,
+    hide_index=True
+    )
 
         st.subheader("Perbandingan Korelasi Peringkat Spearman")
         st.dataframe(ringkasan_spearman, use_container_width=True, hide_index=True)
