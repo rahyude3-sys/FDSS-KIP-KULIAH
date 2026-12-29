@@ -56,8 +56,7 @@ def _angka(nilai, default=np.nan):
 def _teks(nilai):
     if pd.isna(nilai):
         return ""
-
-    return str(nilai).strip()
+    return re.sub(r"\s+", " ", str(nilai)).strip()
 
 
 # =========================================================
