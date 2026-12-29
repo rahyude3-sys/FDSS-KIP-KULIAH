@@ -129,8 +129,8 @@ def hitung_c1(row, cfg):
 # =========================================================
 
 def nilai_pekerjaan(nilai):
-    nilai = str(nilai).lower().strip()
-
+    nilai = _teks(nilai).casefold()
+    
     if nilai in ["belum / tidak bekerja", "ibu rumah tangga"]:
         return 100
     elif nilai in [
