@@ -431,7 +431,7 @@ def tentukan_prioritas_jarak(row, cfg):
                     if bawah <= jarak <= atas:
                         return prioritas
 
-    _teks(row.get("Prioritas Jarak", "")).upper()
+    prioritas_lama = _teks(row.get("Prioritas Jarak", "")).upper()
     if prioritas_lama in SKOR_JARAK:
         return prioritas_lama
 
