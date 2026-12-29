@@ -17,6 +17,7 @@
             "4": 30
         }
     },
+    "faktor_bobot_ekonomi": 1.0,
     "bobot_prioritas_umum": {
         "P1": 30,
         "P2": 25,
