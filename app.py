@@ -800,6 +800,21 @@ elif portal == "Admin":
                 config["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 with open(config_path, "w", encoding="utf-8") as f:
                     json.dump(config, f, indent=4, ensure_ascii=False)
+                    # Otomatis evaluasi ulang setelah konfigurasi berubah
+hasil_baru = evaluasi_dataframe(df_mentah.copy(), config)
+hasil_baru = normalisasi_flag(hasil_baru)
+hasil_baru.to_csv(file_data, index=False)
+
+simpan_riwayat_evaluasi(
+    hasil_baru,
+    "BATCH RE-EVALUATION OTOMATIS"
+)
+
+simpan_audit(
+    "BATCH RE-EVALUATION OTOMATIS",
+    "ADMIN",
+    f"{len(hasil_baru)} data dihitung ulang setelah perubahan konfigurasi."
+)
                 simpan_audit("UBAH KONFIGURASI", "ADMIN", "Bobot prioritas dan ambang fuzzy diperbarui.")
                 st.success("Konfigurasi berhasil disimpan dan backup otomatis dibuat.")
                 st.rerun()
