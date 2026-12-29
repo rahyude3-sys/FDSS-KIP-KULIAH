@@ -118,16 +118,16 @@ div[data-testid="stMetric"] {
 # =====================================================
 
 def cleaning_data(data):
-    """Membersihkan teks tanpa menghapus baris pendaftar."""
+    """Membersihkan data tanpa menghapus baris pendaftar."""
     data = data.copy()
     data.columns = data.columns.astype(str).str.strip()
 
     kolom_kriteria = [
-        "Aktif DTSEN", "Desil DTSEN", "Pekerjaan Ayah",
-        "Pekerjaan Ibu", "Penghasilan Ayah", "Penghasilan Ibu",
-        "Kepemilikan Rumah", "Sumber Listrik", "Luas Tanah",
-        "Luas Bangunan", "Sumber Air", "MCK",
-        "Jumlah Tanggungan", "Prestasi Siswa"
+        "Aktif DTSEN", "Pekerjaan Ayah", "Pekerjaan Ibu",
+        "Penghasilan Ayah", "Penghasilan Ibu",
+        "Kepemilikan Rumah", "Sumber Listrik",
+        "Luas Tanah", "Luas Bangunan", "Sumber Air", "MCK",
+        "Prestasi Siswa"
     ]
 
     for kolom in data.select_dtypes(include=["object"]).columns:
@@ -147,7 +147,6 @@ def cleaning_data(data):
         )
 
     return data
-
 
 
 def koneksi_db():
