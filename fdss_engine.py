@@ -336,12 +336,14 @@ SKOR_JARAK = {
 }
 
 
+
 def nilai_jarak_pusat_kota(jarak, cfg=None):
     if pd.isna(jarak):
         return np.nan
 
     jarak = float(jarak)
-        konfigurasi = (cfg or {}).get(
+
+    konfigurasi = (cfg or {}).get(
         "kriteria_15_jarak_km", {}
     )
 
@@ -351,11 +353,7 @@ def nilai_jarak_pusat_kota(jarak, cfg=None):
     if not minimal <= jarak <= maksimal:
         return np.nan
 
-    aturan_jarak = (
-        (cfg or {})
-        .get("kriteria_15_jarak_km", {})
-        .get("aturan", [])
-    )
+    aturan_jarak = konfigurasi.get("aturan", [])
 
     for aturan in aturan_jarak:
         kondisi = str(aturan.get("kondisi", "")).strip()
@@ -382,6 +380,9 @@ def nilai_jarak_pusat_kota(jarak, cfg=None):
 
                 if bawah <= jarak <= atas:
                     return float(poin)
+
+    return np.nan
+
 
     # Fallback jika konfigurasi aturan tidak tersedia.
     
