@@ -116,10 +116,20 @@ div[data-testid="stMetric"] {
 # =====================================================
 # FUNGSI DATA DAN DATABASE
 # =====================================================
+
 def cleaning_data(data):
     """Membersihkan teks tanpa menghapus baris pendaftar."""
     data = data.copy()
     data.columns = data.columns.astype(str).str.strip()
+
+    kolom_kriteria = [
+        "Aktif DTSEN", "Desil DTSEN", "Pekerjaan Ayah",
+        "Pekerjaan Ibu", "Penghasilan Ayah", "Penghasilan Ibu",
+        "Kepemilikan Rumah", "Sumber Listrik", "Luas Tanah",
+        "Luas Bangunan", "Sumber Air", "MCK",
+        "Jumlah Tanggungan", "Prestasi Siswa"
+    ]
+
     for kolom in data.select_dtypes(include=["object"]).columns:
         data[kolom] = (
             data[kolom]
@@ -128,8 +138,16 @@ def cleaning_data(data):
             .str.strip()
             .str.replace(r"\s+", " ", regex=True)
         )
-        data[kolom] = data[kolom].replace("", "Tidak Diketahui")
+
+        if kolom in kolom_kriteria:
+            data[kolom] = data[kolom].str.casefold()
+
+        data[kolom] = data[kolom].replace(
+            "", "Tidak Diketahui"
+        )
+
     return data
+
 
 
 def koneksi_db():
