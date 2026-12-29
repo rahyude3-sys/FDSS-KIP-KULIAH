@@ -694,7 +694,16 @@ def evaluasi_dataframe(data, cfg):
     hasil = data.copy()
 
     # Membersihkan nama kolom.
-    hasil.columns = hasil.columns.str.strip()
+    hasil.columns = hasil.columns.astype(str).str.strip()
+
+    # Normalisasi teks untuk konsistensi penilaian.
+    for kolom in hasil.select_dtypes(include=["object"]).columns:
+        hasil[kolom] = (
+            hasil[kolom]
+            .astype(str)
+            .str.strip()
+            .str.replace(r"\s+", " ", regex=True)
+        )
 
     hasil_c1 = hasil.apply(
         lambda row: pd.Series(hitung_c1(row, cfg)),
