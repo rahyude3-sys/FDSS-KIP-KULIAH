@@ -917,13 +917,6 @@ def evaluasi_saw(data):
         "Indeks_C4"
     ]
 
-    # Bobot sama untuk empat kriteria.
-    bobot = np.array([
-        0.25,
-        0.25,
-        0.25,
-        0.25
-    ])
     
     hasil["Skor_SAW"] = (
     hasil[kolom_kriteria]
@@ -931,11 +924,11 @@ def evaluasi_saw(data):
         )
 
    
-
     hasil["Peringkat_SAW"] = np.nan
 
-    lolos = hasil[
-        hasil["Flag_Gugur"] == False
+   lolos = hasil[
+    (hasil["Flag_Gugur"] == False)
+    & (hasil["Skor_SAW"].notna())
     ].copy()
 
     if not lolos.empty:
