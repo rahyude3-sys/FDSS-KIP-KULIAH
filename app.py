@@ -801,8 +801,6 @@ elif portal == "Admin":
                 with open(config_path, "w", encoding="utf-8") as f:
                     json.dump(config, f, indent=4, ensure_ascii=False)
                                     with open(config_path, "w", encoding="utf-8") as f:
-                    json.dump(config, f, indent=4, ensure_ascii=False)
-
                 # Evaluasi ulang otomatis setelah konfigurasi berubah
                 hasil_baru = evaluasi_dataframe(df_mentah.copy(), config)
                 hasil_baru = normalisasi_flag(hasil_baru)
