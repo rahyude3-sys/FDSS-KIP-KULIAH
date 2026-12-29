@@ -376,6 +376,7 @@ def nilai_jarak_pusat_kota(jarak, cfg=None):
 
             if len(angka_batas) == 2:
                 bawah, atas = map(float, angka_batas)
+                
 
                 if bawah <= jarak <= atas:
                     return float(poin)
