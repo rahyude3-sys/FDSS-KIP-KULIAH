@@ -924,12 +924,13 @@ def evaluasi_saw(data):
         0.25,
         0.25
     ])
-
+    
     hasil["Skor_SAW"] = (
-        hasil[kolom_kriteria]
-        .fillna(0)
-        .to_numpy() @ bobot
-    )
+    hasil[kolom_kriteria]
+    .mean(axis=1, skipna=False)
+        )
+
+   
 
     hasil["Peringkat_SAW"] = np.nan
 
